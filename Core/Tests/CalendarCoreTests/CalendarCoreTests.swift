@@ -191,6 +191,60 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(lanes["d"], 1)
     }
 
+    // MARK: 色帶補位（第 73 片）
+
+    func testLaneFillPutsFirstEventBesideBand() {
+        // 12/6（日）到 12/8 去韓國；12/9 有三件。12/9 那一格在色帶那一列是空的，第一件補上去
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        let home = ev("h", "早上到家", date(2026, 12, 9, 9))
+        let cancel = ev("c", "取消chatgpt訂閱", date(2026, 12, 9, 10))
+        let buy = ev("b", "重新購買 claude", date(2026, 12, 9, 10, 30))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [buy, trip, cancel, home])[0]
+        let fills = week.flexLaneFills
+        XCTAssertEqual(fills.keys.sorted(), [0])
+        XCTAssertEqual(fills[0]?.mapValues(\.id), [3: "h"])
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: fills).map(\.id), ["c", "b"])
+        // 色帶佔到的日子不補
+        XCTAssertNil(fills[0]?[1])
+    }
+
+    func testLaneFillSkipsLongNameAndKeepsOrder() {
+        // 第一件名字一行放不下：不補，後面那件也不跳過它補上去
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        let buy = ev("b", "重新購買 claude", date(2026, 12, 10, 9))
+        let lunch = ev("l", "吃飯", date(2026, 12, 10, 12))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [trip, buy, lunch])[0]
+        let fills = week.flexLaneFills
+        XCTAssertNil(fills[0]?[4])
+        XCTAssertEqual(week.flexRemaining(col: 4, fills: fills).map(\.id), ["b", "l"])
+    }
+
+    func testLaneFillAcrossTwoLanes() {
+        // 第 0 條 12/6–12/8、第 1 條 12/7–12/9。
+        // 12/9：第 0 條空、第 1 條被佔 → 第一件補第 0 條，第二件留在下面
+        // 12/10：兩條都空 → 兩件依序補上去，下面沒剩
+        let a = allDay("a", "去韓國", date(2026, 12, 6), days: 3)
+        let b2 = allDay("b", "展覽", date(2026, 12, 7), days: 3)
+        let e1 = ev("1", "到家", date(2026, 12, 9, 9))
+        let e2 = ev("2", "洗衣", date(2026, 12, 9, 10))
+        let e3 = ev("3", "開會", date(2026, 12, 10, 9))
+        let e4 = ev("4", "寫稿", date(2026, 12, 10, 14))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [a, b2, e1, e2, e3, e4])[0]
+        let fills = week.flexLaneFills
+        XCTAssertEqual(fills[0]?[3]?.id, "1")
+        XCTAssertNil(fills[1]?[3])
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: fills).map(\.id), ["2"])
+        XCTAssertEqual(fills[0]?[4]?.id, "3")
+        XCTAssertEqual(fills[1]?[4]?.id, "4")
+        XCTAssertTrue(week.flexRemaining(col: 4, fills: fills).isEmpty)
+    }
+
+    func testLaneFillWithoutBandsIsEmpty() {
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [ev("1", "到家", date(2026, 12, 9, 9))])[0]
+        XCTAssertTrue(week.flexLaneFills.isEmpty)
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: [:]).map(\.id), ["1"])
+    }
+
     func testHeadModeWritesOnlyFirstBand() {
         // 彈性週：前兩條寫字，第三條起細線
         XCTAssertFalse(BandStyle.isThin(lane: 0, mode: .flex))

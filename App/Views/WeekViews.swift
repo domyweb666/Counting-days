@@ -111,6 +111,10 @@ struct ExpandedWeek: View {
     }
 
     var body: some View {
+        // 主事件樣式有自己的規則（有寫字的色帶時單日行程縮成小方塊），只有彈性週補位
+        let fills = showAll ? week.flexLaneFills : [:]
+        let shown = week.days.indices.map { showAll ? week.flexRemaining(col: $0, fills: fills) : week.days[$0].events }
+        let hasRest = !showAll || shown.contains { !$0.isEmpty }
         VStack(spacing: DT.Space.s1) {
             HStack(spacing: Theme.Grid.gap) {
                 ForEach(week.days) { day in
@@ -134,19 +138,27 @@ struct ExpandedWeek: View {
                 }
             }
             ForEach(lanes, id: \.self) { lane in
-                BandLaneRow(vm: vm, week: week, segments: week.segments.filter { $0.band.lane == lane }, thin: BandStyle.isThin(lane: lane, mode: showAll ? .flex : .head))
+                BandLaneRow(
+                    vm: vm, week: week,
+                    segments: week.segments.filter { $0.band.lane == lane },
+                    thin: BandStyle.isThin(lane: lane, mode: showAll ? .flex : .head),
+                    fills: fills[lane] ?? [:]
+                )
             }
-            HStack(alignment: .top, spacing: Theme.Grid.gap) {
-                ForEach(week.days) { day in
-                    Button {
-                        vm.toggle(day.date)
-                    } label: {
-                        DayColumn(vm: vm, day: day, showAll: showAll)
-                            .frame(maxWidth: .infinity, alignment: .top)
-                            .contentShape(Rectangle())
+            // 補完以後每天都沒剩的話，不再多排一列空的
+            if hasRest {
+                HStack(alignment: .top, spacing: Theme.Grid.gap) {
+                    ForEach(Array(week.days.enumerated()), id: \.element.id) { col, day in
+                        Button {
+                            vm.toggle(day.date)
+                        } label: {
+                            DayColumn(vm: vm, day: day, events: shown[col], showAll: showAll)
+                                .frame(maxWidth: .infinity, alignment: .top)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityHidden(true)
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityHidden(true)
                 }
             }
         }
@@ -160,6 +172,8 @@ struct ExpandedWeek: View {
 struct DayColumn: View {
     let vm: CalendarViewModel
     let day: DayModel
+    /// 彈性週要排在色帶下面的行程（補到色帶那一列的已經拿掉）
+    let events: [ClassifiedEvent]
     let showAll: Bool
 
     static let maxChips = 5
@@ -168,11 +182,11 @@ struct DayColumn: View {
     var body: some View {
         VStack(spacing: Theme.Grid.gap) {
             if showAll {
-                ForEach(day.events.prefix(Self.maxChips)) { e in
+                ForEach(events.prefix(Self.maxChips)) { e in
                     EventChip(vm: vm, label: e.label, categoryID: e.categoryID, isPast: day.isPast)
                 }
-                if day.events.count > Self.maxChips {
-                    Text("還有\(day.events.count - Self.maxChips)件")
+                if events.count > Self.maxChips {
+                    Text("還有\(events.count - Self.maxChips)件")
                         .sFont(11, .semibold)
                         .foregroundStyle(Theme.sub)
                         .lineLimit(1)
@@ -195,17 +209,19 @@ struct EventChip: View {
     let label: String
     let categoryID: String
     let isPast: Bool
+    /// 補到色帶那一列的：跟色帶一樣高、只放一行
+    var bandHeight: CGFloat? = nil
 
     var body: some View {
         Text(label)
             .sFont(13, .semibold)
             .multilineTextAlignment(.center)
-            .lineLimit(2)
+            .lineLimit(bandHeight == nil ? 2 : 1)
             .minimumScaleFactor(0.75)
             .foregroundStyle(isPast ? Theme.sub : vm.onColor(categoryID))
             .padding(.vertical, 5)
             .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: bandHeight)
             .background(RoundedRectangle(cornerRadius: DT.Radius.sm).fill(isPast ? Theme.muted : vm.color(categoryID)))
     }
 }
@@ -237,6 +253,8 @@ struct BandLaneRow: View {
     let week: WeekModel
     let segments: [BandSegment]
     let thin: Bool
+    /// 這一列沒被色帶佔到的日子補上去的行程：[第幾欄: 行程]
+    var fills: [Int: ClassifiedEvent] = [:]
 
     private var height: CGFloat { thin ? Theme.Grid.bandThin : Theme.Grid.band }
 
@@ -249,8 +267,26 @@ struct BandLaneRow: View {
                     .frame(width: CGFloat(seg.span) * colW + CGFloat(seg.span - 1) * gap, height: height)
                     .offset(x: CGFloat(seg.startCol) * (colW + gap))
             }
+            ForEach(fills.keys.sorted(), id: \.self) { col in
+                if let event = fills[col] {
+                    fillChip(event, day: week.days[col])
+                        .frame(width: colW, height: height)
+                        .offset(x: CGFloat(col) * (colW + gap))
+                }
+            }
         }
         .frame(height: height)
+    }
+
+    /// 補上去的行程，點了跟點那一天一樣（跟色帶下面的格子一致）
+    private func fillChip(_ event: ClassifiedEvent, day: DayModel) -> some View {
+        Button {
+            vm.toggle(day.date)
+        } label: {
+            EventChip(vm: vm, label: event.label, categoryID: event.categoryID, isPast: day.isPast, bandHeight: height)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

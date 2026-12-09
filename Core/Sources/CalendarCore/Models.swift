@@ -326,4 +326,31 @@ public struct WeekModel: Identifiable, Hashable, Sendable {
     public var hasAnything: Bool { days.contains { $0.hasEvents } || !segments.isEmpty }
     /// 彈性週、主事件兩種方式：過去的週與沒事的週收成一行
     public var isCollapsed: Bool { isAllPast || !hasAnything }
+
+    /// 彈性週：跨日色帶那一列沒被色帶佔到的日子，由上往下把那天最前面的單日行程補上去，
+    /// 不然那一格會空著、行程被推到色帶下面。回傳 [第幾條: [第幾欄: 補上去的行程]]。
+    /// 補上去的方塊只有一行，名字一行放不下的就停在那裡不補，那天後面的也不跳過它往上補，順序才不會亂。
+    public var flexLaneFills: [Int: [Int: ClassifiedEvent]] {
+        let lanes = Set(segments.map { $0.band.lane }).sorted()
+        var fills: [Int: [Int: ClassifiedEvent]] = [:]
+        for (col, day) in days.enumerated() {
+            var next = 0
+            for lane in lanes {
+                guard next < day.events.count else { break }
+                let taken = segments.contains { $0.band.lane == lane && $0.startCol <= col && col <= $0.endCol }
+                if taken { continue }
+                let event = day.events[next]
+                guard CellText.units(event.label) <= CellText.oneLineUnits else { break }
+                fills[lane, default: [:]][col] = event
+                next += 1
+            }
+        }
+        return fills
+    }
+
+    /// 彈性週：補到色帶那一列以後，這一欄還要排在色帶下面的行程。
+    public func flexRemaining(col: Int, fills: [Int: [Int: ClassifiedEvent]]) -> [ClassifiedEvent] {
+        let used = fills.values.filter { $0[col] != nil }.count
+        return Array(days[col].events.dropFirst(used))
+    }
 }
