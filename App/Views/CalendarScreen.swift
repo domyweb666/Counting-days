@@ -526,7 +526,8 @@ struct CalendarScreen: View {
                     .foregroundStyle(Theme.strong)
                     .padding(.horizontal, DT.Space.s4)
                     .frame(minHeight: DT.Size.touch)
-                    .background(Capsule().fill(Theme.soft))
+                    // 按鈕收成四種的第 2 種「膠囊中性鈕」：淡綠底只留給選中的狀態和設定的下拉膠囊（第 80 片）
+                    .background(Capsule().fill(Theme.card))
                     .fixedSize()
                 }
                 .buttonStyle(PressStyle())
@@ -771,12 +772,17 @@ struct MissingEventView: View {
 
     var body: some View {
         VStack(spacing: DT.Space.s4) {
+            // 「關掉這一頁」全 app 統一右上白膠囊「完成」（2026-12-09 使用者決定）
+            HStack {
+                Spacer()
+                PillTextButton(title: "完成", action: close)
+            }
             EmptyStateView(
                 systemImage: "calendar.badge.exclamationmark",
                 title: "找不到這個行程",
                 message: "它可能剛被刪除，或是移到別的行事曆了。"
             )
-            WideButton(title: "關閉", kind: .secondary, action: close)
+            Spacer(minLength: 0)
         }
         .padding(DT.Size.screenMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -86,28 +86,19 @@ struct FullVersionOffer: View {
             WideButton(title: purchase.priceText.map { "解鎖完整版　\($0)" } ?? "暫時無法購買", action: buy)
                 .disabled(purchase.priceText == nil || purchase.isBusy)
                 .opacity(purchase.priceText == nil || purchase.isBusy ? 0.5 : 1)
+            // 「再試一次」「恢復購買」用膠囊中性鈕（白底、strong 字，高 44）：看得出是按鈕，又比購買鈕輕，
+            // 購買鈕還是畫面上唯一的實心（第 80 片，2026-12-09 使用者決定 80-B）
             if purchase.priceText == nil {
-                textButton(purchase.isLoadingProduct ? "讀取中…" : "再試一次") {
+                PillTextButton(title: purchase.isLoadingProduct ? "讀取中…" : "再試一次") {
                     Task { await purchase.loadProduct() }
                 }
                 .disabled(purchase.isLoadingProduct)
             }
-            textButton("恢復購買") {
+            PillTextButton(title: "恢復購買") {
                 Task { await purchase.restore() }
             }
             .disabled(purchase.isBusy)
         }
-    }
-
-    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .dFont(DT.TypeScale.subheadline)
-                .foregroundStyle(Theme.strong)
-                .frame(maxWidth: .infinity, minHeight: DT.Size.touch)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
     }
 }
 

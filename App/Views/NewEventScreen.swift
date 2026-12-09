@@ -1577,6 +1577,11 @@ struct NewEventSavedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DT.Space.s6) {
+                // 「關掉這一頁」全 app 統一右上白膠囊「完成」（2026-12-09 使用者決定），原本是底部一行灰字
+                HStack {
+                    Spacer()
+                    PillTextButton(title: "完成", action: close)
+                }
                 VStack(spacing: DT.Space.s3) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 24, weight: .bold))
@@ -1590,7 +1595,6 @@ struct NewEventSavedView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, DT.Space.s8)
                 summaryCard
                 VStack(alignment: .leading, spacing: DT.Space.s3) {
                     Text("要找人一起嗎")
@@ -1612,20 +1616,8 @@ struct NewEventSavedView: View {
                 }
             }
             .padding(.horizontal, DT.Size.screenMargin)
+            .padding(.top, DT.Space.s4)
             .padding(.bottom, DT.Space.s6)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(action: close) {
-                Text("完成")
-                    .dFont(DT.TypeScale.headline)
-                    .foregroundStyle(Theme.sub)
-                    .frame(maxWidth: .infinity, minHeight: DT.Size.button)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .padding(.horizontal, DT.Size.screenMargin)
-            .padding(.bottom, DT.Space.s2)
-            .background(Theme.bg)
         }
         .sheet(item: $sharing) { payload in
             ActivityView(items: [payload.text])

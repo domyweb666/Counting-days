@@ -68,17 +68,8 @@ struct DayPanel: View {
                 }
             }
             Spacer()
-            Button {
-                vm.toggle(day.date)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: DT.Size.iconButton, height: DT.Size.iconButton)
-                    .background(Circle().fill(Theme.muted))
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("收合")
+            // 按鈕收成四種的第 1 種「圓形中性鈕」：白底、主色圖示（第 80 片，原本是米色底黑叉）
+            CircleIconButton(systemName: "xmark", label: "收合") { vm.toggle(day.date) }
         }
         .padding(.bottom, DT.Space.s1)
     }

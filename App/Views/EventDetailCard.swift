@@ -92,7 +92,8 @@ struct EventDetailCard: View {
 
     private var topBar: some View {
         HStack(spacing: DT.Space.s3) {
-            CircleIconButton(systemName: "xmark", label: "關閉") { dismiss() }
+            // 「關掉這一頁」全 app 統一白膠囊「完成」（2026-12-09 使用者決定），位置留在原本叉叉那邊
+            PillTextButton(title: "完成") { dismiss() }
             Spacer(minLength: 0)
             if isReadOnly {
                 Text("這本行事曆不能在蒜日子裡改")
