@@ -134,6 +134,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var savedEventCount: Int
     /// 上次請 iOS 跳評分視窗時的版本（例："1.0.1"）。沒請過是 nil。
     public var reviewAskedVersion: String?
+    /// 使用者打勾做完的行程：每一次發生的識別碼（`CalEvent.id`），重複行程每次分開算。
+    /// 只存在這支手機，不寫回 iPhone 行事曆。
+    public var doneEvents: Set<String>
 
     /// 新加入的行事曆、沒分到類別的行程都歸這一類，所以選最廣的「生活」
     public static let fallbackCategoryID = "life"
@@ -170,7 +173,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         eventCategory: [String: String] = [:],
         firstOpenedAt: Date? = nil,
         savedEventCount: Int = 0,
-        reviewAskedVersion: String? = nil
+        reviewAskedVersion: String? = nil,
+        doneEvents: Set<String> = []
     ) {
         self.categories = categories
         self.calendarCategory = calendarCategory
@@ -196,6 +200,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.firstOpenedAt = firstOpenedAt
         self.savedEventCount = savedEventCount
         self.reviewAskedVersion = reviewAskedVersion
+        self.doneEvents = doneEvents
     }
 
     // 之後版本加欄位時，舊資料少了欄位也要讀得回來，所以每個欄位都給預設值。
@@ -226,6 +231,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         firstOpenedAt = try c.decodeIfPresent(Date.self, forKey: .firstOpenedAt)
         savedEventCount = try c.decodeIfPresent(Int.self, forKey: .savedEventCount) ?? d.savedEventCount
         reviewAskedVersion = try c.decodeIfPresent(String.self, forKey: .reviewAskedVersion)
+        doneEvents = try c.decodeIfPresent(Set<String>.self, forKey: .doneEvents) ?? d.doneEvents
         if categories.isEmpty { categories = d.categories }
     }
 
@@ -259,6 +265,8 @@ public struct ClassifiedEvent: Identifiable, Hashable, Sendable {
     /// 月檢視格子裡顯示的字
     public var label: String
     public var isPinned: Bool
+    /// 使用者打勾做完了
+    public var isDone: Bool = false
 
     public var id: String { event.id }
 }
@@ -272,6 +280,8 @@ public struct Band: Identifiable, Hashable, Sendable {
     public var totalDays: Int
     /// 重疊時排在第幾條。前面幾條是寫字的完整色帶，後面縮成細線，界線看 `BandStyle`
     public var lane: Int
+    /// 使用者打勾做完了（跨好幾天的勾一次整筆算）
+    public var isDone: Bool = false
 
     public var id: String { event.id }
 }

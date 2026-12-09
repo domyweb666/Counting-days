@@ -245,6 +245,40 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(week.flexRemaining(col: 3, fills: [:]).map(\.id), ["1"])
     }
 
+    // MARK: 行程打勾（第 75 片）
+
+    func testDoneMarksOnlyThatOccurrence() {
+        // 重複行程每一次的識別碼不同，只勾 12/9 那一次
+        let mon = CalEvent(id: "gym|1", seriesID: "gym", title: "健身", start: date(2026, 12, 9, 7), end: date(2026, 12, 9, 8), calendarID: "M", isRecurring: true)
+        let tue = CalEvent(id: "gym|2", seriesID: "gym", title: "健身", start: date(2026, 12, 10, 7), end: date(2026, 12, 10, 8), calendarID: "M", isRecurring: true)
+        settings.doneEvents = ["gym|1"]
+        let b = builder(today: date(2026, 12, 9))
+        let week = b.weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [mon, tue])[0]
+        XCTAssertEqual(week.days[3].events.map(\.isDone), [true])
+        XCTAssertEqual(week.days[4].events.map(\.isDone), [false])
+        XCTAssertEqual(b.detailRows(for: week.days[3]).map(\.isDone), [true])
+        XCTAssertEqual(b.detailRows(for: week.days[4]).map(\.isDone), [false])
+    }
+
+    func testDoneBandCoversEveryDay() {
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        settings.doneEvents = ["t"]
+        let b = builder(today: date(2026, 12, 9))
+        let week = b.weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [trip])[0]
+        XCTAssertTrue(week.segments[0].band.isDone)
+        XCTAssertEqual(b.detailRows(for: week.days[2]).first?.isDone, true)
+    }
+
+    func testOldSettingsWithoutDoneEventsStillLoad() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"pinned":["a"]}"#.utf8))
+        XCTAssertTrue(old.doneEvents.isEmpty)
+        XCTAssertEqual(old.pinned, ["a"])
+        var s = AppSettings()
+        s.doneEvents = ["x|1"]
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back.doneEvents, ["x|1"])
+    }
+
     func testHeadModeWritesOnlyFirstBand() {
         // 彈性週：前兩條寫字，第三條起細線
         XCTAssertFalse(BandStyle.isThin(lane: 0, mode: .flex))

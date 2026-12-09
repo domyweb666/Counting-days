@@ -31,7 +31,10 @@ struct DayPanel: View {
                     DetailRowView(vm: vm, row: row, isPast: day.isPast)
                 }
                 .buttonStyle(PressStyle())
+                // 圓圈疊在列的右邊、不放進列的按鈕裡，點圓圈才不會同時打開編輯
+                .overlay(alignment: .trailing) { doneButton(for: row) }
                 .contextMenu { menu(for: row) }
+                .padding(.bottom, row.isSolid ? DT.Space.s1 : 0)
             }
             if !rows.isEmpty, !longPressHintDone {
                 longPressHint
@@ -47,6 +50,35 @@ struct DayPanel: View {
         .background(RoundedRectangle(cornerRadius: DT.Radius.xl).fill(Theme.card))
         .overlay(RoundedRectangle(cornerRadius: DT.Radius.xl).strokeBorder(Theme.accent, lineWidth: 2))
         .padding(.horizontal, DT.Space.s1)
+        .sensoryFeedback(.selection, trigger: vm.settings.value.doneEvents)
+    }
+
+    /// 每列右邊的圓圈：點了打勾，再點取消
+    private func doneButton(for row: DetailRow) -> some View {
+        let onSolid = row.isSolid && !row.isDone
+        let ring: Color = onSolid ? (day.isPast ? Theme.sub : vm.onColor(row.categoryID)) : Theme.sub
+        let fill: Color = row.isSolid ? vm.color(row.categoryID) : Theme.accent
+        let check: Color = row.isSolid ? vm.onColor(row.categoryID) : Theme.onAccent
+        return Button {
+            vm.settings.toggleDone(row.event.id)
+        } label: {
+            Group {
+                if row.isDone {
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(check, fill)
+                } else {
+                    Image(systemName: "circle")
+                        .foregroundStyle(ring)
+                }
+            }
+            .font(.system(size: 22, weight: .regular))
+            .frame(width: DT.Size.touch, height: DT.Size.touch)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.trailing, row.isSolid ? -DT.Space.s2 : 0)
+        .accessibilityLabel((row.isDone ? "取消做完了：" : "標成做完了：") + row.title)
     }
 
     private func header(count: Int) -> some View {
@@ -137,6 +169,11 @@ struct EventMenu: View {
     var body: some View {
         let id = event.seriesID
         let s = vm.settings.value
+        let isDone = s.doneEvents.contains(event.id)
+        Button(isDone ? "取消做完了" : "標成做完了", systemImage: isDone ? "arrow.uturn.backward.circle" : "checkmark.circle") {
+            used()
+            vm.settings.toggleDone(event.id)
+        }
         if canPin {
             Button(s.pinned.contains(id) ? "取消置頂" : "置頂為當天主事件", systemImage: "pin") {
                 used()
@@ -200,13 +237,17 @@ struct DetailRowView: View {
     }
 
     private var solid: some View {
-        let fg = isPast ? Theme.sub : vm.onColor(row.categoryID)
+        let category = vm.color(row.categoryID)
+        let fg: Color = row.isDone ? category : (isPast ? Theme.sub : vm.onColor(row.categoryID))
+        let bg: Color = row.isDone ? category.opacity(Theme.doneTint) : (isPast ? Theme.muted : category)
         return HStack(spacing: DT.Space.s3) {
             Text(row.timeText)
                 .dFont(DT.TypeScale.footnote)
-                .opacity(0.85)
+                .foregroundStyle(row.isDone ? Theme.sub : fg)
+                .opacity(row.isDone ? 1 : 0.85)
                 .frame(minWidth: DT.Size.touch, alignment: .leading)
             Text(title)
+                .strikethrough(row.isDone)
                 .dFont(DT.TypeScale.title3)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -217,17 +258,18 @@ struct DetailRowView: View {
             }
         }
         .foregroundStyle(fg)
-        .padding(.horizontal, DT.Space.s3)
+        .padding(.leading, DT.Space.s3)
+        // 右邊留給疊上去的圓圈
+        .padding(.trailing, DT.Size.touch)
         .padding(.vertical, DT.Space.s2)
         .frame(maxWidth: .infinity, minHeight: DT.Size.row, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(isPast ? Theme.muted : vm.color(row.categoryID)))
+        .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(bg))
         .padding(.horizontal, -DT.Space.s2)
-        .padding(.bottom, DT.Space.s1)
         .contentShape(Rectangle())
     }
 
     private var plain: some View {
-        let dim = isPast || row.kind == .routine
+        let dim = isPast || row.kind == .routine || row.isDone
         return HStack(spacing: DT.Space.s3) {
             Text(row.timeText)
                 .dFont(DT.TypeScale.footnote)
@@ -235,8 +277,10 @@ struct DetailRowView: View {
                 .frame(minWidth: DT.Size.touch, alignment: .leading)
             RoundedRectangle(cornerRadius: 3)
                 .fill(isPast ? Theme.tertiary : vm.color(row.categoryID))
+                .opacity(row.isDone ? 0.4 : 1)
                 .frame(width: Theme.Grid.square, height: Theme.Grid.square)
             Text(title)
+                .strikethrough(row.isDone)
                 .dFont(DT.TypeScale.body)
                 .foregroundStyle(dim ? Theme.sub : Theme.ink)
                 .multilineTextAlignment(.leading)
@@ -248,6 +292,8 @@ struct DetailRowView: View {
                     .accessibilityLabel("已置頂")
             }
         }
+        // 右邊留給疊上去的圓圈
+        .padding(.trailing, DT.Size.touch)
         .padding(.vertical, DT.Space.s1)
         .frame(maxWidth: .infinity, minHeight: DT.Size.touch, alignment: .leading)
         .contentShape(Rectangle())

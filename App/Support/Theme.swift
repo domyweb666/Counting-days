@@ -258,6 +258,8 @@ enum Theme {
     static var destructive: Color { current.destructive }
     /// 側邊欄打開時，蓋在後面畫面上的暗幕。七款主題共用，不跟著主題換。
     static let scrim = Color.black.opacity(0.35)
+    /// 打勾做完的行程：類別色只留這麼淡當底，字改用類別色並劃線，跟「過去了」的灰分得出來
+    static let doneTint: Double = 0.14
 
     // MARK: 類別色（蒜日子自己功能的顏色，不放進 domy-design）
 

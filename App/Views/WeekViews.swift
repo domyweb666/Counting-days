@@ -183,7 +183,7 @@ struct DayColumn: View {
         VStack(spacing: Theme.Grid.gap) {
             if showAll {
                 ForEach(events.prefix(Self.maxChips)) { e in
-                    EventChip(vm: vm, label: e.label, categoryID: e.categoryID, isPast: day.isPast)
+                    EventChip(vm: vm, label: e.label, categoryID: e.categoryID, isPast: day.isPast, isDone: e.isDone)
                 }
                 if events.count > Self.maxChips {
                     Text("還有\(events.count - Self.maxChips)件")
@@ -195,7 +195,7 @@ struct DayColumn: View {
             } else if day.hasEvents {
                 // 一天只有一件寫字的：上面有寫字的跨日色帶時，單日的全部縮成小色塊
                 if let head = day.headChip {
-                    EventChip(vm: vm, label: head.label, categoryID: head.categoryID, isPast: day.isPast)
+                    EventChip(vm: vm, label: head.label, categoryID: head.categoryID, isPast: day.isPast, isDone: head.isDone)
                 }
                 PipRow(vm: vm, events: day.headPips, isPast: day.isPast)
             }
@@ -211,18 +211,24 @@ struct EventChip: View {
     let isPast: Bool
     /// 補到色帶那一列的：跟色帶一樣高、只放一行
     var bandHeight: CGFloat? = nil
+    /// 打勾做完了：淡底、類別色字、劃線
+    var isDone = false
 
     var body: some View {
-        Text(label)
+        let category = vm.color(categoryID)
+        let fg: Color = isDone ? category : (isPast ? Theme.sub : vm.onColor(categoryID))
+        let bg: Color = isDone ? category.opacity(Theme.doneTint) : (isPast ? Theme.muted : category)
+        return Text(label)
+            .strikethrough(isDone)
             .sFont(13, .semibold)
             .multilineTextAlignment(.center)
             .lineLimit(bandHeight == nil ? 2 : 1)
             .minimumScaleFactor(0.75)
-            .foregroundStyle(isPast ? Theme.sub : vm.onColor(categoryID))
+            .foregroundStyle(fg)
             .padding(.vertical, 5)
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, minHeight: bandHeight)
-            .background(RoundedRectangle(cornerRadius: DT.Radius.sm).fill(isPast ? Theme.muted : vm.color(categoryID)))
+            .background(RoundedRectangle(cornerRadius: DT.Radius.sm).fill(bg))
     }
 }
 
@@ -283,7 +289,7 @@ struct BandLaneRow: View {
         Button {
             vm.toggle(day.date)
         } label: {
-            EventChip(vm: vm, label: event.label, categoryID: event.categoryID, isPast: day.isPast, bandHeight: height)
+            EventChip(vm: vm, label: event.label, categoryID: event.categoryID, isPast: day.isPast, bandHeight: height, isDone: event.isDone)
         }
         .buttonStyle(PressStyle())
         .accessibilityHidden(true)
@@ -291,7 +297,9 @@ struct BandLaneRow: View {
 
     @ViewBuilder
     private func segmentView(_ seg: BandSegment) -> some View {
-        let fill = seg.isPast ? Theme.muted : vm.color(seg.band.categoryID)
+        let category = vm.color(seg.band.categoryID)
+        let isDone = seg.band.isDone
+        let fill: Color = isDone ? category.opacity(Theme.doneTint) : (seg.isPast ? Theme.muted : category)
         let lead: CGFloat = seg.startsHere ? (thin ? 2 : DT.Radius.md) : 0
         let trail: CGFloat = seg.endsHere ? (thin ? 2 : DT.Radius.md) : 0
         let shape = UnevenRoundedRectangle(
@@ -306,6 +314,7 @@ struct BandLaneRow: View {
             } label: {
                 HStack(spacing: DT.Space.s1) {
                     Text(seg.band.event.title)
+                        .strikethrough(isDone)
                         .dFont(DT.TypeScale.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -314,7 +323,7 @@ struct BandLaneRow: View {
                         Text(right).sFont(13, .semibold).lineLimit(1)
                     }
                 }
-                .foregroundStyle(seg.isPast ? Theme.sub : vm.onColor(seg.band.categoryID))
+                .foregroundStyle(isDone ? category : (seg.isPast ? Theme.sub : vm.onColor(seg.band.categoryID)))
                 .padding(.horizontal, seg.span == 1 ? DT.Space.s1 : DT.Space.s3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(shape.fill(fill))

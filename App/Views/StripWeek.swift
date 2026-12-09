@@ -165,7 +165,7 @@ struct StripWeek: View {
         VStack(spacing: DT.Space.s1) {
             dateTag(day, short: true)
             if let head = day.head {
-                EventChip(vm: vm, label: head.label, categoryID: head.categoryID, isPast: day.isPast)
+                EventChip(vm: vm, label: head.label, categoryID: head.categoryID, isPast: day.isPast, isDone: head.isDone)
             }
             PipRow(vm: vm, events: day.rest, isPast: day.isPast)
         }
