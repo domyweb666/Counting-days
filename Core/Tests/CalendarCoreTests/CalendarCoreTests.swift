@@ -764,6 +764,16 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(EventText.dayCaption(date(2027, 1, 2), today: newYearsEve, calendar: cal), "2027年")
     }
 
+    func testDaysAwayText() {
+        // 月曆那列、倒數日清單、接下來、小工具都用這一句（2026-12-09 使用者定「N 天後／明天／今天」）
+        XCTAssertEqual(EventText.daysAway(0), "今天")
+        XCTAssertEqual(EventText.daysAway(1), "明天")
+        XCTAssertEqual(EventText.daysAway(2), "2 天後")
+        XCTAssertEqual(EventText.daysAway(10), "10 天後")
+        // 已經開始的跨日行程
+        XCTAssertEqual(EventText.daysAway(-3), "進行中")
+    }
+
     func testNewEventTotalLength() {
         XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 60)), "共 1 小時")
         XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 90)), "共 1 小時 30 分")
@@ -773,7 +783,7 @@ final class CalendarCoreTests: XCTestCase {
         let lateNight = NewEventRules.settingEnd(60, in: draft(date(2026, 12, 9), start: 23 * 60))
         XCTAssertEqual(EventText.totalLength(lateNight), "共 2 小時")
         XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 26 * 60)), "共 26 小時")
-        // 起訖顛倒、整日、多天都不顯示
+        // 起訖顛倒、全天、多天都不顯示
         XCTAssertNil(EventText.totalLength(draft(date(2026, 12, 9), duration: -30)))
         var wholeDay = draft(date(2026, 12, 9))
         wholeDay.kind = .allDay
@@ -795,7 +805,7 @@ final class CalendarCoreTests: XCTestCase {
         trip.kind = .multiDay
         trip.rangeStart = date(2026, 12, 5)
         trip.rangeEnd = date(2026, 12, 9)
-        XCTAssertEqual(EventText.shareText(trip, calendar: cal), "沖繩旅遊\n12月5日 週六 到 12月9日 週三（整日）")
+        XCTAssertEqual(EventText.shareText(trip, calendar: cal), "沖繩旅遊\n12月5日 週六 到 12月9日 週三（全天）")
     }
 
     func testGoogleLinkForTimedEvent() throws {
@@ -1013,7 +1023,7 @@ final class CalendarCoreTests: XCTestCase {
         d = NewEventRules.settingAllDay(true, in: d, calendar: cal)
         XCTAssertEqual(d.kind, .allDay)
         XCTAssertTrue(NewEventRules.isAllDay(d))
-        // 有時間的提醒在整日用不了
+        // 有時間的提醒在全天用不了
         XCTAssertNil(d.reminder)
         XCTAssertEqual(NewEventRules.resolve(d, calendar: cal),
                        ResolvedEventTime(start: date(2026, 11, 17), end: date(2026, 11, 17), isAllDay: true))
@@ -1035,7 +1045,7 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(d.kind, .allDay)
         XCTAssertNil(d.rangeStart)
 
-        // 關掉整日：鐘點用回原本的下午 5:00 到 6:00
+        // 關掉全天：鐘點用回原本的下午 5:00 到 6:00
         d = NewEventRules.settingAllDay(false, in: d, calendar: cal)
         XCTAssertEqual(d.kind, .timed)
         XCTAssertEqual(d.day, date(2026, 11, 24))
@@ -1043,7 +1053,7 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(NewEventRules.endDay(d, calendar: cal), date(2026, 11, 24))
         XCTAssertEqual(NewEventRules.endClock(d, calendar: cal), 18 * 60)
 
-        // 跨日的有時間行程開整日：起訖兩天都留著
+        // 跨日的有時間行程開全天：起訖兩天都留著
         let long = NewEventRules.settingEndDay(date(2026, 11, 26), in: d, calendar: cal)
         let whole = NewEventRules.settingAllDay(true, in: long, calendar: cal)
         XCTAssertEqual(whole.kind, .multiDay)

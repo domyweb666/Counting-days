@@ -13,7 +13,7 @@ enum SheetKind: Identifiable {
     case settings
     case search
     case monthPicker
-    /// 全部的倒數日，從月曆上面那一列的「還有 N 個」點進來
+    /// 全部的倒數日，從月曆上面那一列的「全部」點進來
     case countdowns
     case fullVersion(FullVersionReason)
     /// 月曆空狀態那張卡的「管理行事曆」
@@ -483,7 +483,7 @@ struct CalendarScreen: View {
             .accessibilityHidden(true)
     }
 
-    /// 月曆上面那一列倒數日：由近到遠，放得下幾個放幾個，放不完的收成最後一顆「還有 N 個」，點了看全部。
+    /// 月曆上面那一列倒數日：由近到遠，放得下幾個放幾個，放不完的收成最後一顆「全部」，點了看全部。
     /// 這一列固定一列高，倒數日再多也不會把月曆往下擠。
     private var countdownStrip: some View {
         let items = vm.countdowns
@@ -509,7 +509,7 @@ struct CalendarScreen: View {
                     sheet = .countdowns
                 } label: {
                     HStack(spacing: DT.Space.s1) {
-                        Text("還有 \(rest) 個")
+                        Text("全部")
                             .dFont(DT.TypeScale.callout)
                             .lineLimit(1)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
@@ -521,7 +521,7 @@ struct CalendarScreen: View {
                     .fixedSize()
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel("還有 \(rest) 個倒數日，看全部")
+                .accessibilityLabel("全部倒數日")
             }
         }
     }

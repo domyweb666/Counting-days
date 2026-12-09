@@ -417,8 +417,8 @@ public enum NewEventRules {
 
 // MARK: 開始、結束各有日期與時間
 //
-// 表單上是「開始：日期、時間」「結束：日期、時間」加一顆「整日」。存的還是上面那一份草稿：
-// 有時間的行程存開始那天、開始的鐘點、長度；整日的存一天，或起訖兩天。這裡負責兩邊互換。
+// 表單上是「開始：日期、時間」「結束：日期、時間」加一顆「全天」。存的還是上面那一份草稿：
+// 有時間的行程存開始那天、開始的鐘點、長度；全天的存一天，或起訖兩天。這裡負責兩邊互換。
 extension NewEventRules {
     /// 調時間時下面那一排直接點得到的長度
     public static let durationChoices = [30, 60, 120, 180]
@@ -442,7 +442,7 @@ extension NewEventRules {
         }
     }
 
-    /// 結束的鐘點：從午夜算起的分鐘數。整日的行程沒有鐘點，回傳 0。
+    /// 結束的鐘點：從午夜算起的分鐘數。全天的行程沒有鐘點，回傳 0。
     public static func endClock(_ draft: NewEventDraft, calendar: Calendar) -> Int {
         guard draft.kind == .timed, let end = timedEnd(draft, calendar: calendar) else { return 0 }
         let parts = calendar.dateComponents([.hour, .minute], from: end)
@@ -498,7 +498,7 @@ extension NewEventRules {
         return next
     }
 
-    /// 開或關「整日」。日期照舊；關掉時鐘點用回原本的。提醒不適用的話拿掉。
+    /// 開或關「全天」。日期照舊；關掉時鐘點用回原本的。提醒不適用的話拿掉。
     public static func settingAllDay(_ on: Bool, in draft: NewEventDraft, calendar: Calendar) -> NewEventDraft {
         if on {
             guard draft.kind == .timed else { return draft }
@@ -547,7 +547,7 @@ extension NewEventRules {
         max(calendar.dateComponents([.day], from: from, to: to).day ?? 0, 0)
     }
 
-    /// 整日的行程：起訖同一天就是單日，不同天就是多天
+    /// 全天的行程：起訖同一天就是單日，不同天就是多天
     private static func allDay(_ draft: NewEventDraft, from start: Date, to end: Date) -> NewEventDraft {
         var next = draft
         next.day = start
@@ -599,6 +599,15 @@ public enum EventText {
         }
         guard calendar.component(.year, from: date) != calendar.component(.year, from: today) else { return nil }
         return year(date, calendar: calendar)
+    }
+
+    /// 離今天幾天，全 app 的倒數都用這一句：「今天」「明天」「10 天後」。
+    /// 負的是已經開始的跨日行程，寫「進行中」。
+    public static func daysAway(_ days: Int) -> String {
+        if days < 0 { return "進行中" }
+        if days == 0 { return "今天" }
+        if days == 1 { return "明天" }
+        return "\(days) 天後"
     }
 
     /// 「2026年12月」
@@ -657,7 +666,7 @@ public enum EventText {
     }
 
     /// 新增行程卡上時間下面那一行：「共 45 分鐘」「共 1 小時」「共 1 小時 30 分」。跨過午夜照算。
-    /// 整日、多天的行程沒有鐘點，起訖顛倒時畫面另外寫錯誤，這兩種都不顯示（nil）。
+    /// 全天、多天的行程沒有鐘點，起訖顛倒時畫面另外寫錯誤，這兩種都不顯示（nil）。
     public static func totalLength(_ draft: NewEventDraft) -> String? {
         guard draft.kind == .timed, draft.durationMinutes >= 0 else { return nil }
         if draft.durationMinutes < 60 { return "共 \(draft.durationMinutes) 分鐘" }
@@ -677,13 +686,13 @@ public enum EventText {
             return day(draft.day, calendar: calendar) + " "
                 + timeRange(startMinutes: draft.startMinutes, durationMinutes: draft.durationMinutes)
         case .allDay:
-            return day(draft.day, calendar: calendar) + "（整日）"
+            return day(draft.day, calendar: calendar) + "（全天）"
         case .multiDay:
             guard let start = draft.rangeStart else { return "" }
             guard let end = draft.rangeEnd, end != start else {
-                return day(start, calendar: calendar) + "（整日）"
+                return day(start, calendar: calendar) + "（全天）"
             }
-            return day(start, calendar: calendar) + " 到 " + day(end, calendar: calendar) + "（整日）"
+            return day(start, calendar: calendar) + " 到 " + day(end, calendar: calendar) + "（全天）"
         }
     }
 

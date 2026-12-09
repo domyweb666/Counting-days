@@ -11,11 +11,7 @@ struct CountdownItem: Identifiable, Hashable {
     let days: Int
     let categoryID: String
 
-    var text: String {
-        if days == 0 { return "今天" }
-        if days == 1 { return "明天" }
-        return "還有 \(days) 天"
-    }
+    var text: String { EventText.daysAway(days) }
 }
 
 struct Subline: Hashable {

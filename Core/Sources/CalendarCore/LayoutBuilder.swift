@@ -315,12 +315,7 @@ public struct UpcomingCard: Identifiable, Hashable, Sendable {
         }
     }
 
-    public var awayText: String {
-        if daysAway < 0 { return "進行中" }
-        if daysAway == 0 { return "今天" }
-        if daysAway == 1 { return "明天" }
-        return "\(daysAway) 天後"
-    }
+    public var awayText: String { EventText.daysAway(daysAway) }
 }
 
 extension LayoutBuilder {

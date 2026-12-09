@@ -10,7 +10,7 @@ import CalendarCore
 /// 寫進系統行事曆交給 `EventStore` 的 `addEvent`、`updateEvent`、`deleteEvent`。
 /// 版面：標題、類別、一張「開始／結束」的卡（左右兩欄，各有日期與時間，日期上面小字寫今天、明天或別年的年份，
 /// 時間下面寫共多久，點了在卡裡展開月曆或滾輪）、
-/// 整日、行事曆，下面一張卡直列排提醒、重複、地點、備註、分享、倒數日。
+/// 全天、行事曆，下面一張卡直列排提醒、重複、地點、備註、分享、倒數日。
 /// 表單改不了的行程（唯讀的行事曆）由月曆那邊改開系統的編輯畫面（`EventEditor`）。
 struct NewEventScreen: View {
     @Environment(AppModel.self) private var app
@@ -497,7 +497,7 @@ struct NewEventScreen: View {
     // MARK: 開始、結束
 
     /// 開始與結束各一欄：上面日期（今天、明天或別年的年份用小字放在日期上面）、下面時間，時間下面寫共多久。
-    /// 點哪一格，卡裡就展開那一格的月曆或滾輪。下面接「整日」「重複」和行事曆。
+    /// 點哪一格，卡裡就展開那一格的月曆或滾輪。下面接「全天」「重複」和行事曆。
     /// 跟下面那張卡同一套規格（SectionCard、左邊一欄圖示）。
     private var whenCard: some View {
         let allDay = NewEventRules.isAllDay(draft)
@@ -565,8 +565,8 @@ struct NewEventScreen: View {
                 }
             }
             Hairline()
-            SettingsRow(label: "整日", icon: "sun.max") {
-                Toggle("整日", isOn: allDayBinding)
+            SettingsRow(label: "全天", icon: "sun.max") {
+                Toggle("全天", isOn: allDayBinding)
                     .labelsHidden()
                     .tint(Theme.accent)
             }
@@ -602,7 +602,7 @@ struct NewEventScreen: View {
             get: { NewEventRules.isAllDay(draft) },
             set: { isOn in
                 draft = NewEventRules.settingAllDay(isOn, in: draft, calendar: calendar)
-                // 整日沒有鐘點可以調，正開著滾輪就收起來
+                // 全天沒有鐘點可以調，正開著滾輪就收起來
                 if isOn, picking == .startTime || picking == .endTime {
                     picking = nil
                 }
@@ -1076,7 +1076,7 @@ struct NewEventScreen: View {
     }
 
     // MARK: 其他選項
-    /// 提醒、地點、備註、分享、倒數日，照設定頁的樣子一列一列排在同一張卡裡（重複放在上面「整日」底下）
+    /// 提醒、地點、備註、分享、倒數日，照設定頁的樣子一列一列排在同一張卡裡（重複放在上面「全天」底下）
     private var optionsSection: some View {
         let reminders = draft.kind == .timed ? EventReminder.timedCases : EventReminder.allDayCases
         let reminderText = draft.reminder?.label ?? keptReminderNote ?? "不提醒"
