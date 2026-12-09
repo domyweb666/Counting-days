@@ -10,6 +10,8 @@ struct CalendarActions {
     var needFullVersion: (FullVersionReason) -> Void
     /// 長按選單的「分享」：打開 iPhone 的分享面板，送出時間標題加 Google 日曆連結
     var share: (CalEvent) -> Void = { _ in }
+    /// 長按選單的「編輯」：直接進編輯表單，不先繞去詳情卡
+    var edit: (CalEvent) -> Void = { _ in }
 }
 
 /// 日期數字：今天是產品色實心圓，被選的有產品色外框

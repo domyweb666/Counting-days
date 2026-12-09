@@ -70,7 +70,8 @@ struct CalendarScreen: View {
                 let draft = app.store.editSeed(for: event, ownCategoryID: nil, calendar: vm.calendar)?.draft
                     ?? NewEventRules.draft(editing: event, calendar: vm.calendar)
                 sharing = ShareText(text: ShareMessage.text(draft, calendar: vm.calendar))
-            }
+            },
+            edit: { edit($0) }
         )
     }
 

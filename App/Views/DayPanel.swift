@@ -119,7 +119,7 @@ struct EventMenu: View {
             actions.share(event)
         }
         Button("編輯", systemImage: "pencil") {
-            actions.open(event)
+            actions.edit(event)
         }
     }
 }
