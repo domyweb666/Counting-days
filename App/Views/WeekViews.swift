@@ -102,6 +102,8 @@ struct ExpandedWeek: View {
     let showAll: Bool
     let actions: CalendarActions
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var hasSubline: Bool {
         week.days.contains { vm.subline(for: $0) != nil }
     }
@@ -111,8 +113,9 @@ struct ExpandedWeek: View {
     }
 
     var body: some View {
-        // 主事件樣式有自己的規則（有寫字的色帶時單日行程縮成小方塊），只有彈性週補位
-        let fills = showAll ? week.flexLaneFills : [:]
+        // 主事件樣式有自己的規則（有寫字的色帶時單日行程縮成小方塊），只有彈性週補位。
+        // 一行放得下 4 個中文字是照預設字級算的；字放大了就不補，照舊排在下面兩行
+        let fills = showAll && typeSize <= .large ? week.flexLaneFills : [:]
         let shown = week.days.indices.map { showAll ? week.flexRemaining(col: $0, fills: fills) : week.days[$0].events }
         let hasRest = !showAll || shown.contains { !$0.isEmpty }
         VStack(spacing: DT.Space.s1) {
