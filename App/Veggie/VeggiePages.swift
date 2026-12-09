@@ -1,16 +1,11 @@
 import SwiftUI
 
-/// 蔬菜家族的其他 app：內建清單，點了開 App Store（或網頁）
+/// 蔬菜家族的其他 app：內建清單，點了開 App Store（或網頁）。
+/// 從設定往右推進來，離開用左上的返回，所以沒有「完成」。
 struct VeggieFamilyView: View {
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DT.Space.s6) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
-                }
                 Text(VeggieText.family)
                     .dFont(DT.TypeScale.largeTitle)
                     .foregroundStyle(Theme.ink)

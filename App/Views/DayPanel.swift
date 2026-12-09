@@ -8,9 +8,6 @@ struct DayPanel: View {
     let day: DayModel
     let actions: CalendarActions
 
-    /// 長按選單用過一次，或提示被關掉之後，就不再出現
-    @AppStorage("coachHint.longPress.v1.done") private var longPressHintDone = false
-
     var body: some View {
         let rows = vm.builder.detailRows(for: day)
         VStack(alignment: .leading, spacing: DT.Space.s1) {
@@ -32,9 +29,6 @@ struct DayPanel: View {
                 }
                 .buttonStyle(PressStyle())
                 .contextMenu { menu(for: row) }
-            }
-            if !rows.isEmpty, !longPressHintDone {
-                longPressHint
             }
             WideButton(title: "新增行程", kind: .secondary, systemImage: "plus") {
                 actions.add(day.date)
@@ -89,28 +83,6 @@ struct DayPanel: View {
         .padding(.bottom, DT.Space.s1)
     }
 
-    /// 長按選單在畫面上看不出來，第一次展開有行程的那天時提醒一次
-    private var longPressHint: some View {
-        HStack(spacing: DT.Space.s2) {
-            Text("長按行程可以置頂、取短名、加入倒數日")
-                .dFont(DT.TypeScale.footnote)
-                .foregroundStyle(Theme.sub)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                longPressHintDone = true
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.sub)
-                    .frame(width: DT.Size.touch, height: DT.Size.touch)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("關閉提示")
-        }
-        .padding(.top, DT.Space.s1)
-    }
-
     private var subtitle: String {
         var parts = day.holidays
         if vm.settings.value.showLunar { parts.append(vm.lunarFullText(day.date)) }
@@ -118,32 +90,27 @@ struct DayPanel: View {
     }
 
     private func menu(for row: DetailRow) -> some View {
-        EventMenu(vm: vm, event: row.event, canPin: row.canPin, actions: actions) {
-            longPressHintDone = true
-        }
+        EventMenu(vm: vm, event: row.event, canPin: row.canPin, actions: actions)
     }
 }
 
 /// 行程的長按選單。當天面板、時間表、時間軸共用，字只寫在這裡。
+/// 點行程升起的詳情卡（`EventDetailCard`）上有同樣的置頂、短名、倒數日，兩邊呼叫同一套 `SettingsStore`。
 struct EventMenu: View {
     let vm: CalendarViewModel
     let event: CalEvent
     /// 要不要列「置頂」「設定短名」
     let canPin: Bool
     let actions: CalendarActions
-    /// 選了任何一項之後多做的事（當天面板用它收掉長按提示）
-    var used: () -> Void = {}
 
     var body: some View {
         let id = event.seriesID
         let s = vm.settings.value
         if canPin {
             Button(s.pinned.contains(id) ? "取消置頂" : "置頂為當天主事件", systemImage: "pin") {
-                used()
                 vm.settings.togglePin(id)
             }
             Button("設定短名", systemImage: "textformat.size.smaller") {
-                used()
                 actions.shortName(event)
             }
         }
@@ -151,17 +118,16 @@ struct EventMenu: View {
         // 沒買的人放滿三個之後，這一項換成鎖頭，點了去「完整版」頁
         let isLocked = !isCountdown && !vm.settings.canAddCountdown
         Button(isCountdown ? "移出倒數日" : "加入倒數日", systemImage: isLocked ? "lock.fill" : "hourglass") {
-            used()
             if !vm.settings.toggleCountdown(id) {
+                // 買成功回來自動加進去；沒買就關掉完整版頁時由月曆清掉
+                vm.settings.countdownAfterPurchase = id
                 actions.needFullVersion(.countdown)
             }
         }
         Button("分享", systemImage: "square.and.arrow.up") {
-            used()
             actions.share(event)
         }
         Button("編輯", systemImage: "pencil") {
-            used()
             actions.open(event)
         }
     }

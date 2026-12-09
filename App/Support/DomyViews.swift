@@ -134,7 +134,8 @@ struct PickerCapsule: View {
         }
         .foregroundStyle(Theme.strong)
         .padding(.horizontal, DT.Space.s3)
-        .frame(height: DT.Size.pickerHeight)
+        // 可以點的東西至少 44（2026-12-09 使用者決定綠膠囊不收，只拉高）
+        .frame(height: DT.Size.touch)
         .background(Capsule().fill(Theme.soft))
     }
 }

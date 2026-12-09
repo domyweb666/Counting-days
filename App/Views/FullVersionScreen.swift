@@ -125,7 +125,7 @@ enum FullVersionReason: String {
         case .settings:
             return "蒜日子可以免費一直用。下面這幾樣要完整版。"
         case .countdown:
-            return "免費版可以放 \(FullVersionAccess.freeCountdownLimit) 個倒數日，再多要完整版。"
+            return "免費版可以放 \(FullVersionAccess.freeCountdownLimit) 個倒數日，移出一個就能再加；解鎖完整版不限數量。"
         case .categoryColor:
             return "免費版從預設的幾個顏色裡挑，自訂顏色要完整版。"
         case .widget:
@@ -136,17 +136,24 @@ enum FullVersionReason: String {
 
 /// 獨立的「完整版」頁：從倒數日、類別顏色碰到鎖時打開。
 /// 最上面一句說為什麼來到這裡，下面是跟主題頁共用的那一塊。
+/// 兩種開法：從設定裡（購買那一區、類別頁的鎖頭）往右推進，離開用左上的返回；
+/// 從設定以外（月曆、小工具）單獨彈出一張，右上放「完成」。
+/// 買成功都不自己關，那一塊換成「已解鎖完整版」，使用者自己按返回或「完成」離開（D44，2026-12-09 改寫）。
 struct FullVersionSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let reason: FullVersionReason
+    /// 單獨彈出時是 true；從設定往右推進來時是 false，左上已經有系統的返回
+    var showsDone = true
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DT.Space.s6) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
+                if showsDone {
+                    HStack {
+                        Spacer()
+                        PillTextButton(title: "完成") { dismiss() }
+                    }
                 }
                 Text("完整版")
                     .dFont(DT.TypeScale.largeTitle)

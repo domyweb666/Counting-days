@@ -177,3 +177,76 @@ public enum EmptyCalendar {
         }
     }
 }
+
+/// 點行程先升起的詳情卡（第 77 片，2026-12-09 使用者定）：卡上哪幾列要出現、寫什麼。
+public enum EventDetail {
+    /// 能不能置頂、取短名：跨日的和每日例行的不行，跟當天面板長按選單同一條線（`DetailRow.canPin`）。
+    /// 卡從哪裡點開都一樣，時間軸點開的也列；置頂、短名改的是月曆格子。
+    public static func canPin(_ event: CalEvent, builder: LayoutBuilder) -> Bool {
+        !builder.isMultiDay(event) && !event.isDailyRoutine
+    }
+
+    /// 標題旁的「N 天後／明天／今天」，開始了還沒結束的寫「進行中」。整筆都過去了不寫（nil）。
+    public static func awayText(_ event: CalEvent, builder: LayoutBuilder) -> String? {
+        guard builder.lastDay(of: event) >= builder.today else { return nil }
+        return EventText.daysAway(builder.dayDistance(from: builder.today, to: event.start))
+    }
+
+    /// 倒數日那一列的樣子
+    public enum CountdownRow: Equatable, Sendable {
+        /// 已經在倒數日裡，開關打開
+        case on
+        /// 還沒加，開關關著
+        case off
+        /// 還沒加而且加不進去（沒買、放滿了），換成鎖頭，點了開完整版頁
+        case locked
+    }
+
+    /// `canAdd` 由 `FullVersionAccess.canAddCountdown` 算好帶進來，這裡不自己判斷能不能用。
+    public static func countdownRow(isCountdown: Bool, canAdd: Bool) -> CountdownRow {
+        if isCountdown { return .on }
+        return canAdd ? .off : .locked
+    }
+
+    /// 有填才出現的四列：地點、提醒、備註、網址。沒填或只有空白的是 nil，那一列不出現。
+    public struct Info: Equatable, Sendable {
+        public var location: String?
+        public var reminder: String?
+        public var notes: String?
+        public var link: URL?
+
+        /// 四樣都沒填，卡上那一塊整個不放
+        public var isEmpty: Bool { location == nil && reminder == nil && notes == nil && link == nil }
+    }
+
+    /// `alarmOffsets`：每個提醒相對於開始的秒數，指定某個時刻的提醒是 nil。
+    /// 網址是行事曆裡別人寫的，只認 http、https，其他的不給點。
+    public static func info(location: String?, alarmOffsets: [Int?], isAllDay: Bool, notes: String?, url: URL?) -> Info {
+        Info(
+            location: filled(location),
+            reminder: reminderText(alarmOffsets, isAllDay: isAllDay),
+            notes: filled(notes),
+            link: url.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+        )
+    }
+
+    /// 對得上表單選項的照表單寫法（「10 分鐘前提醒」），對不上的只寫幾個
+    static func reminderText(_ offsets: [Int?], isAllDay: Bool) -> String? {
+        var parts: [String] = []
+        var others = 0
+        for offset in offsets {
+            if let offset, let known = EventReminder.matching(offsetSeconds: offset, isAllDay: isAllDay) {
+                parts.append(known.summary)
+            } else {
+                others += 1
+            }
+        }
+        if others > 0 { parts.append(parts.isEmpty ? "\(others) 個提醒" : "另有 \(others) 個提醒") }
+        return parts.isEmpty ? nil : parts.joined(separator: "、")
+    }
+
+    private static func filled(_ text: String?) -> String? {
+        guard let clean = text?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty else { return nil }
+        return clean
+    }
+}

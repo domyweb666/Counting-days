@@ -10,6 +10,8 @@ enum SheetKind: Identifiable {
     /// - 分開放在畫面的狀態裡的話，彈出畫面有機會拿到上一次的值（還沒查到的空值）。
     /// `seed` 有值就用蒜日子自己的表單；沒有就把 `found` 交給系統的編輯畫面；兩個都沒有才是找不到。
     case edit(CalEvent, found: EKEvent?, seed: EventStore.EditSeed?)
+    /// 點行程先升起的詳情卡，右上「編輯」才換成上面那張表單。`found` 一樣在打開的那一刻帶著走。
+    case detail(CalEvent, found: EKEvent?)
     case settings
     case search
     case monthPicker
@@ -23,6 +25,7 @@ enum SheetKind: Identifiable {
         switch self {
         case .newEvent(let d): return "new\(d.timeIntervalSinceReferenceDate)"
         case .edit(let e, _, _): return "edit" + e.id
+        case .detail(let e, _): return "detail" + e.id
         case .settings: return "settings"
         case .search: return "search"
         case .monthPicker: return "month"
@@ -53,12 +56,7 @@ struct CalendarScreen: View {
     private var actions: CalendarActions {
         CalendarActions(
             open: { event in
-                let seed = app.store.editSeed(
-                    for: event,
-                    ownCategoryID: app.settings.value.eventCategory[event.seriesID],
-                    calendar: vm.calendar
-                )
-                sheet = .edit(event, found: seed?.event ?? app.store.ekEvent(for: event), seed: seed)
+                sheet = .detail(event, found: app.store.ekEvent(for: event))
             },
             add: { sheet = .newEvent($0) },
             shortName: { event in
@@ -74,6 +72,16 @@ struct CalendarScreen: View {
                 sharing = ShareText(text: ShareMessage.text(draft, calendar: vm.calendar))
             }
         )
+    }
+
+    /// 詳情卡的「編輯」：換成編輯行程的表單（唯讀、起訖顛倒的照舊開 iPhone 內建的畫面）
+    private func edit(_ event: CalEvent) {
+        let seed = app.store.editSeed(
+            for: event,
+            ownCategoryID: app.settings.value.eventCategory[event.seriesID],
+            calendar: vm.calendar
+        )
+        sheet = .edit(event, found: seed?.event ?? app.store.ekEvent(for: event), seed: seed)
     }
 
     struct ShareText: Identifiable {
@@ -166,7 +174,8 @@ struct CalendarScreen: View {
         .sheet(item: $sharing) { item in
             ActivityView(items: [item.text])
         }
-        .sheet(item: $sheet) { kind in
+        // 從長按選單碰到倒數日上限、沒買就關掉完整版頁：忘掉那一筆，之後在別處買才不會被自動加進去
+        .sheet(item: $sheet, onDismiss: { app.settings.countdownAfterPurchase = nil }) { kind in
             sheetView(kind)
         }
         .alert("格子裡顯示的短名", isPresented: $showShortName) {
@@ -189,7 +198,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit, .none:
             break
-        case .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
+        case .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = nil
         }
     }
@@ -203,7 +212,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
+        case .none, .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .newEvent(vm.today)
         }
     }
@@ -216,7 +225,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
+        case .none, .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .fullVersion(.widget)
         }
     }
@@ -622,6 +631,8 @@ struct CalendarScreen: View {
             } else {
                 MissingEventView { sheet = nil }
             }
+        case .detail(let event, let found):
+            EventDetailCard(vm: vm, event: event, found: found) { edit(event) }
         case .settings:
             SettingsScreen()
         case .search:
