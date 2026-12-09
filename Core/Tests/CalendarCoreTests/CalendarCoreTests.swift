@@ -1527,6 +1527,69 @@ final class CalendarCoreTests: XCTestCase {
         }
     }
 
+    // MARK: 標題月份與「今天」鈕（第 81、82 片）
+
+    func month(_ d: Date) -> Int { cal.component(.month, from: d) }
+
+    func testTitleIsTodaysMonthWhileTodaysWeekShown() {
+        // 11/28 是週六，在第一列（11/22–11/28）。畫面到 12/26：12 月天數多，但今天那週在畫面上，寫 11 月
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 11, 22),
+                                            lastShown: date(2026, 12, 26), calendar: cal)
+        XCTAssertEqual(month(title), 11)
+    }
+
+    func testTitleIsMajorityMonthWhenTodayScrolledAway() {
+        // 捲到 12/27–1/30：12 月 5 天、1 月 30 天
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 12, 27),
+                                            lastShown: date(2027, 1, 30), calendar: cal)
+        XCTAssertEqual(month(title), 1)
+        XCTAssertEqual(cal.component(.year, from: title), 2027)
+        XCTAssertEqual(title, date(2027, 1, 1))
+    }
+
+    func testTitleTieTakesEarlierMonth() {
+        // 1/25–2/7：1 月、2 月各 7 天，取較早的 1 月
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 1, 25),
+                                            lastShown: date(2026, 2, 7), calendar: cal)
+        XCTAssertEqual(month(title), 1)
+        XCTAssertEqual(title, date(2026, 1, 25))
+    }
+
+    func testTodaysWeekPeekingAtBottomStillCounts() {
+        // 今天 12/1，那週（11/29–12/5）只在最下面露一點點，也算在畫面上：11 月天數最多，標題照樣寫 12 月
+        let today = date(2026, 12, 1)
+        let first = date(2026, 10, 25), last = date(2026, 12, 5)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: first, lastShown: last, calendar: cal), .shown)
+        XCTAssertEqual(month(TodayOnScreen.titleDate(today: today, firstShown: first, lastShown: last, calendar: cal)), 12)
+        // 最上面露一點點也一樣
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 29),
+                                           lastShown: date(2027, 1, 2), calendar: cal), .shown)
+    }
+
+    func testTodayPlaceBeforeAndAfter() {
+        let today = date(2026, 11, 28, 15)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 29),
+                                           lastShown: date(2026, 12, 26), calendar: cal), .earlier)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 10, 25),
+                                           lastShown: date(2026, 11, 27), calendar: cal), .later)
+        // 最後一天當天也算在畫面上（時間不影響）
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 22),
+                                           lastShown: date(2026, 11, 28), calendar: cal), .shown)
+    }
+
+    func testTodayButtonTitles() {
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.earlier, axis: .vertical), "今天 ↑")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.later, axis: .vertical), "今天 ↓")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.earlier, axis: .horizontal), "← 今天")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.later, axis: .horizontal), "今天 →")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.shown, axis: .vertical), "今天")
+        // 時間表判斷不了今天在哪，一直寫「今天」
+        XCTAssertEqual(TodayOnScreen.buttonTitle(nil, axis: .vertical), "今天")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(.earlier, axis: .vertical), "回到今天，今天在上面")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(.later, axis: .horizontal), "回到今天，今天在後面")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(nil, axis: .horizontal), "回到今天")
+    }
+
     // MARK: 第 66 片起的六種小工具
 
     func testWidgetsThatNeedFullVersion() {

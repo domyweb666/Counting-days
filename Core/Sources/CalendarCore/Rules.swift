@@ -250,3 +250,89 @@ public enum EventDetail {
         return clean
     }
 }
+
+/// 今天在不在畫面上、標題寫哪個月、「今天」鈕寫什麼（第 81、82 片，2026-12-10 使用者決定）。
+/// 「畫面上看得到的日子」由畫面量好帶進來，這裡只做判斷：
+/// 月曆是看得到的第一週開頭到最後一週結尾（露一點點的週也算），時間軸是排的那幾天。
+public enum TodayOnScreen {
+    /// 今天在畫面上的哪裡
+    public enum Place: Equatable, Sendable {
+        /// 今天在畫面上
+        case shown
+        /// 今天在看得到的第一天之前：月曆是上面，時間軸是前面
+        case earlier
+        /// 今天在看得到的最後一天之後：月曆是下面，時間軸是後面
+        case later
+    }
+
+    /// 「今天」鈕的箭頭方向：月曆上下捲，時間軸左右翻
+    public enum Axis: Equatable, Sendable {
+        case vertical
+        case horizontal
+    }
+
+    public static func place(today: Date, firstShown: Date, lastShown: Date, calendar: Calendar) -> Place {
+        let day = calendar.startOfDay(for: today)
+        if day < calendar.startOfDay(for: firstShown) { return .earlier }
+        if day > calendar.startOfDay(for: lastShown) { return .later }
+        return .shown
+    }
+
+    /// 月檢視標題要寫的那個月裡的一天：今天在畫面上就是今天；
+    /// 不在時寫畫面上佔最多天數的那個月，回傳那個月在畫面上的第一天。
+    /// 兩個月天數一樣時取較早的月（2026-12-10 代決定，待使用者確認）。
+    public static func titleDate(today: Date, firstShown: Date, lastShown: Date, calendar: Calendar) -> Date {
+        if place(today: today, firstShown: firstShown, lastShown: lastShown, calendar: calendar) == .shown {
+            return calendar.startOfDay(for: today)
+        }
+        let first = calendar.startOfDay(for: firstShown)
+        let last = calendar.startOfDay(for: lastShown)
+        guard first < last else { return first }
+        // 照畫面上的順序數，每個月記第一次出現的那天；天數一樣時先出現的贏
+        var winner = first
+        var winnerDays = 0
+        var current = first
+        var currentDays = 0
+        var day = first
+        while day <= last {
+            if calendar.isDate(day, equalTo: current, toGranularity: .month) {
+                currentDays += 1
+            } else {
+                current = day
+                currentDays = 1
+            }
+            if currentDays > winnerDays {
+                winner = current
+                winnerDays = currentDays
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else {
+                preconditionFailure("日期加減失敗：\(day) + 1 天")
+            }
+            day = next
+        }
+        return winner
+    }
+
+    /// 「今天」鈕上的字。今天在畫面上時鈕藏起來，但字照舊佔位置，標題列才不會跳。
+    /// `place` 是 nil：這個檢視判斷不了今天在哪（時間表），一直寫「今天」。
+    public static func buttonTitle(_ place: Place?, axis: Axis) -> String {
+        switch (place, axis) {
+        case (.earlier, .vertical): return "今天 ↑"
+        case (.later, .vertical): return "今天 ↓"
+        case (.earlier, .horizontal): return "← 今天"
+        case (.later, .horizontal): return "今天 →"
+        case (.shown, _), (nil, _): return "今天"
+        }
+    }
+
+    /// 給 VoiceOver 唸的：箭頭唸出來聽不懂，改講今天在哪
+    public static func accessibilityLabel(_ place: Place?, axis: Axis) -> String {
+        switch (place, axis) {
+        case (.earlier, .vertical): return "回到今天，今天在上面"
+        case (.later, .vertical): return "回到今天，今天在下面"
+        case (.earlier, .horizontal): return "回到今天，今天在前面"
+        case (.later, .horizontal): return "回到今天，今天在後面"
+        case (.shown, _), (nil, _): return "回到今天"
+        }
+    }
+}

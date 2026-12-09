@@ -86,6 +86,11 @@ final class CalendarViewModel {
     var selected: Date?
     /// 捲動位置：畫面最上面那一週
     var topWeekID: Date?
+    /// 捲動位置：畫面最下面看得到的那一週（露一點點也算）。從月曆每一週回報的「看不看得到」算出來，
+    /// 標題月份與「今天」鈕要知道畫面看到哪裡為止（第 81、82 片）。
+    private(set) var bottomWeekID: Date?
+    /// 月曆上現在看得到的週。只用來算 `bottomWeekID`，畫面不直接看，所以不觸發重畫。
+    @ObservationIgnored private var shownWeekIDs: Set<Date> = []
     /// 清單方式的小月曆顯示哪個月
     private(set) var listMonth: Date
     /// 小月曆上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
@@ -187,9 +192,49 @@ final class CalendarViewModel {
             return days.isEmpty ? today : days[days.count / 2]
         case .month:
             if settings.effectiveMode == .list { return listMonth }
-            let top = topWeekID ?? builder.startOfWeek(today)
-            return builder.addDays(top, 10)
+            let shown = monthShownDays
+            return TodayOnScreen.titleDate(today: today, firstShown: shown.first, lastShown: shown.last, calendar: calendar)
         }
+    }
+
+    /// 月曆畫面上看得到的第一天與最後一天：最上面那週的開頭到最下面那週的結尾。
+    /// 剛進月曆、還沒有週回報（或回報的還是跳過來之前的週）時，只算最上面那一週。
+    private var monthShownDays: (first: Date, last: Date) {
+        let top = topWeekID ?? builder.startOfWeek(today)
+        let bottom = bottomWeekID.flatMap { $0 >= top ? $0 : nil } ?? top
+        return (top, builder.addDays(bottom, 6))
+    }
+
+    /// 今天在畫面上的哪裡，「今天」鈕看這個決定出不出現、箭頭朝哪（第 82 片）。
+    /// 時間表沒有記捲動位置，判斷不了，是 nil，鈕一直寫「今天」。
+    var todayPlace: TodayOnScreen.Place? {
+        switch viewKind {
+        case .agenda:
+            return nil
+        case .week, .threeDay, .day:
+            let days = timelineDays
+            guard let first = days.first, let last = days.last else { return nil }
+            return TodayOnScreen.place(today: today, firstShown: first, lastShown: last, calendar: calendar)
+        case .month:
+            if settings.effectiveMode == .list {
+                // 小月曆上前後月份淡掉的那幾天不算：今天落在那裡時，鈕照樣出現帶回今天的月份
+                let monthEnd = builder.addDays(Self.shift(listMonth, months: 1, calendar), -1)
+                return TodayOnScreen.place(today: today, firstShown: listMonth, lastShown: monthEnd, calendar: calendar)
+            }
+            let shown = monthShownDays
+            return TodayOnScreen.place(today: today, firstShown: shown.first, lastShown: shown.last, calendar: calendar)
+        }
+    }
+
+    /// 月曆的一週捲進或捲出畫面。最下面那週有變才更新，標題不用每捲一點就重算。
+    func weekVisibilityChanged(_ week: Date, isShown: Bool) {
+        if isShown {
+            shownWeekIDs.insert(week)
+        } else {
+            shownWeekIDs.remove(week)
+        }
+        let bottom = shownWeekIDs.max()
+        if bottom != bottomWeekID { bottomWeekID = bottom }
     }
 
     var viewKind: ViewKind { settings.value.view }
@@ -214,11 +259,6 @@ final class CalendarViewModel {
 
     var titleMonthText: String { "\(calendar.component(.month, from: titleDate))月" }
     var titleYearText: String { String(calendar.component(.year, from: titleDate)) }
-
-    /// 標題寫的那個月是不是今天所在的月。不是的話，標題旁邊多一顆回到今天的鈕。
-    var isShowingThisMonth: Bool {
-        Self.monthStart(titleDate, calendar) == Self.monthStart(today, calendar)
-    }
 
     // MARK: 重新查詢
 

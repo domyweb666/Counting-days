@@ -270,16 +270,24 @@ struct CalendarScreen: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("\(vm.titleYearText) 年 \(vm.titleMonthText)，點一下選擇年月")
-            // 跑到別的月份時才出現。右邊的「今天」做的是同一件事，這顆放在標題旁邊比較順手。
-            if !vm.isShowingThisMonth {
-                CircleIconButton(systemName: "arrow.uturn.backward", label: "回到今天") { vm.goToday() }
-                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-            }
             Spacer(minLength: 0)
-            PillTextButton(title: "今天") { vm.goToday() }
+            todayButton
         }
-        .animation(Theme.Motion.change, value: vm.isShowingThisMonth)
         .padding(.horizontal, inset)
+    }
+
+    /// 回到今天，只留這一顆（2026-12-10 使用者決定，第 82 片）。箭頭指向今天在哪：月曆上下、時間軸左右。
+    /// 今天在畫面上時藏起來，但位置留著，標題列其他東西才不會跳。
+    private var todayButton: some View {
+        let place = vm.todayPlace
+        let axis: TodayOnScreen.Axis = app.settings.value.view == .month ? .vertical : .horizontal
+        let isHidden = place == .shown
+        return PillTextButton(title: TodayOnScreen.buttonTitle(place, axis: axis)) { vm.goToday() }
+            .accessibilityLabel(TodayOnScreen.accessibilityLabel(place, axis: axis))
+            .opacity(isHidden ? 0 : 1)
+            .allowsHitTesting(!isHidden)
+            .accessibilityHidden(isHidden)
+            .animation(Theme.Motion.change, value: isHidden)
     }
 
     /// 點了一天、面板正打開著。只有「月」有面板；換到別的檢視時被選的那天還記著，不算。
@@ -591,6 +599,16 @@ struct CalendarScreen: View {
                 LazyVStack(spacing: DT.Space.s2) {
                     ForEach(vm.weeks) { week in
                         WeekBlock(vm: vm, week: week, mode: mode, actions: actions) { sheet = .manageCalendars }
+                            // 最上面那週由 scrollPosition 記；最下面看得到哪週，每一週自己回報露出來了沒（露一點點也算）。
+                            // 只有「看不看得到」變了才回報，捲動時不會每一格都叫。
+                            .onGeometryChange(for: Bool.self) { proxy in
+                                guard let viewport = proxy.bounds(of: .scrollView) else { return false }
+                                return viewport.maxY > 0 && viewport.minY < proxy.size.height
+                            } action: { isShown in
+                                vm.weekVisibilityChanged(week.id, isShown: isShown)
+                            }
+                            // 跳得遠時這週直接被拿掉，不一定先回報捲出去了
+                            .onDisappear { vm.weekVisibilityChanged(week.id, isShown: false) }
                     }
                 }
                 .scrollTargetLayout()
