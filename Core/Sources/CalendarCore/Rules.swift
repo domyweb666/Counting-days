@@ -164,3 +164,16 @@ public enum ReviewTiming {
         return now.timeIntervalSince(first) >= Double(minDays) * secondsPerDay
     }
 }
+
+/// 月曆空狀態什麼時候出現：載入的範圍裡一筆行程都沒有才出現（2026-12-09 使用者定）。
+/// 只要有一筆，就算在好幾個月後也不出現：條件鬆了，會在有事的人面前跳出來。
+/// 節日不算行程，每日例行算；從蒜日子移除的行事曆排週的時候就不在裡面了。
+/// 一週都還沒排（沒有權限、還沒讀到）不算空，那是另一種畫面。
+public enum EmptyCalendar {
+    public static func shows(in weeks: [WeekModel]) -> Bool {
+        guard !weeks.isEmpty else { return false }
+        return weeks.allSatisfy { week in
+            week.segments.isEmpty && week.days.allSatisfy { $0.events.isEmpty && $0.routines.isEmpty }
+        }
+    }
+}

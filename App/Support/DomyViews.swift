@@ -143,7 +143,8 @@ struct PickerCapsule: View {
 struct EmptyStateView: View {
     let systemImage: String
     let title: String
-    let message: String
+    /// 月曆的空狀態只有一行字，沒有這一行
+    var message: String?
 
     var body: some View {
         VStack(spacing: DT.Space.s3) {
@@ -156,10 +157,12 @@ struct EmptyStateView: View {
                 .dFont(DT.TypeScale.title3)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text(message)
-                .dFont(DT.TypeScale.subheadline)
-                .foregroundStyle(Theme.sub)
-                .multilineTextAlignment(.center)
+            if let message {
+                Text(message)
+                    .dFont(DT.TypeScale.subheadline)
+                    .foregroundStyle(Theme.sub)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(.vertical, DT.Space.s8)
         .padding(.horizontal, DT.Space.s6)

@@ -8,7 +8,8 @@ import CalendarCore
 /// 蒜日子自己的新增與編輯行程畫面（規格第 20 節）。
 /// 帶入什麼、起訖怎麼推、月曆點兩下、畫面上的日期文字都問 Core 的 `NewEventRules`、`EventText`；
 /// 寫進系統行事曆交給 `EventStore` 的 `addEvent`、`updateEvent`、`deleteEvent`。
-/// 版面：標題、類別、一張「開始／結束」的卡（上下兩列，各有含年份的日期與時間，點了在卡裡展開月曆或滾輪）、
+/// 版面：標題、類別、一張「開始／結束」的卡（左右兩欄，各有日期與時間，日期上面小字寫今天、明天或別年的年份，
+/// 時間下面寫共多久，點了在卡裡展開月曆或滾輪）、
 /// 整日、行事曆，下面一張卡直列排提醒、重複、地點、備註、分享、倒數日。
 /// 表單改不了的行程（唯讀的行事曆）由月曆那邊改開系統的編輯畫面（`EventEditor`）。
 struct NewEventScreen: View {
@@ -495,67 +496,80 @@ struct NewEventScreen: View {
 
     // MARK: 開始、結束
 
-    /// 開始與結束各一欄：上面日期（年份小字在日期上面）、下面時間。點哪一格，卡裡就展開那一格的月曆或滾輪。
-    /// 下面接「整日」「重複」和行事曆。
+    /// 開始與結束各一欄：上面日期（今天、明天或別年的年份用小字放在日期上面）、下面時間，時間下面寫共多久。
+    /// 點哪一格，卡裡就展開那一格的月曆或滾輪。下面接「整日」「重複」和行事曆。
+    /// 跟下面那張卡同一套規格（SectionCard、左邊一欄圖示）。
     private var whenCard: some View {
         let allDay = NewEventRules.isAllDay(draft)
         let isWrong = !NewEventRules.hasValidTime(draft)
         let startDay = NewEventRules.startDay(draft)
         let endDay = NewEventRules.endDay(draft, calendar: calendar)
+        let now = Date()
+        let startCaption = EventText.dayCaption(startDay, today: now, calendar: calendar)
+        let endCaption = EventText.dayCaption(endDay, today: now, calendar: calendar)
+        // 只有一欄有小字時，另一欄空一行（空字串），兩欄的日期、時間才對得齊
+        let blankCaption: String? = startCaption == nil && endCaption == nil ? nil : ""
         let repeatText = draft.repeats?.label ?? keptRepeatNote ?? "不重複"
-        return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: DT.Space.s1) {
-                whenColumn("開始") {
-                    whenButton(
-                        EventText.shortDay(startDay, calendar: calendar), caption: EventText.year(startDay, calendar: calendar),
-                        part: .startDay, label: "開始日期"
-                    )
-                    if !allDay {
-                        whenButton(EventText.clock24(draft.startMinutes), part: .startTime, label: "開始時間", isBig: true)
+        return SectionCard {
+            // 圖示對齊最上面「開始／結束」那一行
+            HStack(alignment: .top, spacing: DT.Space.s3) {
+                VeggieRowIcon(systemName: "clock")
+                VStack(alignment: .leading, spacing: DT.Space.s1) {
+                    HStack(alignment: .center, spacing: DT.Space.s1) {
+                        whenColumn("開始") {
+                            whenButton(
+                                EventText.shortDay(startDay, calendar: calendar), caption: startCaption ?? blankCaption,
+                                part: .startDay, label: "開始日期"
+                            )
+                            if !allDay {
+                                whenButton(EventText.clock24(draft.startMinutes), part: .startTime, label: "開始時間", isBig: true)
+                            }
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.sub)
+                            .accessibilityHidden(true)
+                        whenColumn("結束") {
+                            whenButton(
+                                EventText.shortDay(endDay, calendar: calendar), caption: endCaption ?? blankCaption,
+                                part: .endDay, label: "結束日期", isWrong: isWrong
+                            )
+                            if !allDay {
+                                whenButton(
+                                    EventText.clock24(NewEventRules.endClock(draft, calendar: calendar)),
+                                    part: .endTime, label: "結束時間", isBig: true, isWrong: isWrong
+                                )
+                            }
+                        }
                     }
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Theme.sub)
-                    .accessibilityHidden(true)
-                whenColumn("結束") {
-                    whenButton(
-                        EventText.shortDay(endDay, calendar: calendar), caption: EventText.year(endDay, calendar: calendar),
-                        part: .endDay, label: "結束日期", isWrong: isWrong
-                    )
-                    if !allDay {
-                        whenButton(
-                            EventText.clock24(NewEventRules.endClock(draft, calendar: calendar)),
-                            part: .endTime, label: "結束時間", isBig: true, isWrong: isWrong
-                        )
+                    if let lengthText = EventText.totalLength(draft) {
+                        Text(lengthText)
+                            .dFont(DT.TypeScale.footnote)
+                            .foregroundStyle(Theme.sub)
+                            .padding(.leading, DT.Space.s1)
                     }
                 }
             }
-            .padding(DT.Space.s2)
+            .padding(.vertical, DT.Space.s3)
             if isWrong {
                 Text("結束比開始早，改一下才能存。")
                     .dFont(DT.TypeScale.footnote)
                     .foregroundStyle(Theme.destructive)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, DT.Space.s4)
                     .padding(.bottom, DT.Space.s2)
             }
             unfolding {
                 if let part = picking {
                     whenPicker(part)
-                        .padding(.horizontal, DT.Space.s2)
                         .padding(.bottom, DT.Space.s2)
                 }
             }
             Hairline()
-            Toggle(isOn: allDayBinding) {
-                Text("整日")
-                    .dFont(DT.TypeScale.body)
-                    .foregroundStyle(Theme.ink)
+            SettingsRow(label: "整日", icon: "sun.max") {
+                Toggle("整日", isOn: allDayBinding)
+                    .labelsHidden()
+                    .tint(Theme.accent)
             }
-            .tint(Theme.accent)
-            .padding(.horizontal, DT.Space.s4)
-            .frame(minHeight: DT.Size.row)
             Hairline()
             Menu {
                 Button("不重複") { draft.repeats = nil }
@@ -563,8 +577,7 @@ struct NewEventScreen: View {
                     Button(option.label) { draft.repeats = option }
                 }
             } label: {
-                menuRow("重複", value: repeatText)
-                    .padding(.horizontal, DT.Space.s4)
+                menuRow("重複", icon: "repeat", value: repeatText)
             }
             // 選單不指定樣式的話，系統會自己套一層灰底
             .buttonStyle(.plain)
@@ -573,8 +586,6 @@ struct NewEventScreen: View {
             Hairline()
             calendarSection
         }
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: DT.Radius.lg).fill(Theme.card))
     }
 
     /// 開合的那一塊：框從上面往下長，裡面的東西跟著露出來，不會蓋到下面的欄位
@@ -621,9 +632,10 @@ struct NewEventScreen: View {
             togglePicking(part)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                // 年份用小字放在日期上面，左右兩欄才放得下
+                // 今天、明天、別年的年份用小字放在日期上面，左右兩欄才放得下。
+                // 空字串是替另一欄的小字留位置，用一個空格撐出一行高
                 if let caption {
-                    Text(caption)
+                    Text(caption.isEmpty ? " " : caption)
                         .dFont(DT.TypeScale.caption)
                         .foregroundStyle(Theme.sub)
                 }
@@ -966,26 +978,29 @@ struct NewEventScreen: View {
                 pickingCalendar.toggle()
                 if pickingCalendar { picking = nil }
             } label: {
-                HStack(spacing: DT.Space.s2) {
-                    Text("行事曆")
-                        .dFont(DT.TypeScale.body)
-                        .foregroundStyle(Theme.sub)
-                    Spacer(minLength: DT.Space.s2)
-                    if let cal = selectedCalendar {
-                        categoryDot(cal)
-                        Text(calendarLine(cal))
-                            .dFont(DT.TypeScale.callout)
+                HStack(spacing: DT.Space.s3) {
+                    VeggieRowIcon(systemName: "calendar")
+                    HStack(spacing: DT.Space.s2) {
+                        Text("行事曆")
+                            .dFont(DT.TypeScale.body)
                             .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    } else {
-                        Text("沒有可以存的行事曆")
-                            .dFont(DT.TypeScale.callout)
-                            .foregroundStyle(Theme.destructive)
+                        Spacer(minLength: DT.Space.s2)
+                        if let cal = selectedCalendar {
+                            categoryDot(cal)
+                            Text(calendarLine(cal))
+                                .dFont(DT.TypeScale.callout)
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("沒有可以存的行事曆")
+                                .dFont(DT.TypeScale.callout)
+                                .foregroundStyle(Theme.destructive)
+                        }
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.sub)
                     }
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.sub)
                 }
                 .frame(minHeight: DT.Size.row)
                 .contentShape(Rectangle())
@@ -997,7 +1012,6 @@ struct NewEventScreen: View {
                 if pickingCalendar { calendarList }
             }
         }
-        .padding(.horizontal, DT.Space.s4)
         .frame(maxWidth: .infinity)
         .geometryGroup()
     }

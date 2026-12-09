@@ -589,6 +589,18 @@ public enum EventText {
         "\(calendar.component(.year, from: date))年"
     }
 
+    /// 新增行程卡上放在日期上面的小字：「今天」「明天」；其他日子不是今年才寫年份，今年就沒有小字（nil）。
+    /// 跨年的明天照樣寫「明天」。
+    public static func dayCaption(_ date: Date, today: Date, calendar: Calendar) -> String? {
+        if calendar.isDate(date, inSameDayAs: today) { return "今天" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: today)),
+           calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "明天"
+        }
+        guard calendar.component(.year, from: date) != calendar.component(.year, from: today) else { return nil }
+        return year(date, calendar: calendar)
+    }
+
     /// 「2026年12月」
     public static func month(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month], from: date)
@@ -642,6 +654,14 @@ public enum EventText {
         if hours == 0 { return "\(rest) 分" }
         if rest == 0 { return "\(hours) 小時" }
         return "\(hours) 小時 \(rest) 分"
+    }
+
+    /// 新增行程卡上時間下面那一行：「共 45 分鐘」「共 1 小時」「共 1 小時 30 分」。跨過午夜照算。
+    /// 整日、多天的行程沒有鐘點，起訖顛倒時畫面另外寫錯誤，這兩種都不顯示（nil）。
+    public static func totalLength(_ draft: NewEventDraft) -> String? {
+        guard draft.kind == .timed, draft.durationMinutes >= 0 else { return nil }
+        if draft.durationMinutes < 60 { return "共 \(draft.durationMinutes) 分鐘" }
+        return "共 " + duration(draft.durationMinutes)
     }
 
     /// 表單上、分享出去的那一行日期時間

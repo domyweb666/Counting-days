@@ -128,6 +128,26 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertTrue(weeks[3].isCollapsed)
     }
 
+    func testEmptyCalendarOnlyWhenNothingInRange() {
+        settings.hiddenCalendarIDs = ["X"]
+        let b = builder(today: date(2026, 11, 14))
+        func shows(_ events: [CalEvent]) -> Bool {
+            EmptyCalendar.shows(in: b.weeks(from: date(2026, 11, 1), to: date(2026, 12, 31), events: events))
+        }
+        XCTAssertTrue(shows([]))
+        // 節日、從蒜日子移除的行事曆都不算行程
+        XCTAssertTrue(shows([allDay("h", "行憲紀念日", date(2026, 12, 25), days: 1, cal: "H"),
+                             ev("x", "藏起來的", date(2026, 11, 20, 10), cal: "X")]))
+        // 一筆就不算空，就算在一個多月後
+        XCTAssertFalse(shows([ev("a", "回診", date(2026, 12, 30, 10))]))
+        XCTAssertFalse(shows([allDay("t", "去旅行", date(2026, 12, 20), days: 3)]))
+        XCTAssertFalse(shows([ev("r", "吃藥", date(2026, 11, 20, 8), daily: true)]))
+        // 過去的也算：讀得到的範圍裡有就不是空的
+        XCTAssertFalse(shows([ev("p", "領包裹", date(2026, 11, 3, 10))]))
+        // 還沒排出任何一週（沒有權限、還沒讀到）不算空
+        XCTAssertFalse(EmptyCalendar.shows(in: []))
+    }
+
     func testWeekStartsOnMonday() {
         cal.firstWeekday = 2
         let weeks = builder(today: date(2026, 11, 14)).weeks(from: date(2026, 11, 1), to: date(2026, 11, 1), events: [])
@@ -725,6 +745,44 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(EventText.duration(90), "1 小時 30 分")
         XCTAssertEqual(EventRepeat.weekly.summary(from: date(2026, 11, 17), calendar: cal), "每週二")
         XCTAssertEqual(EventRepeat.monthly.summary(from: date(2026, 11, 17), calendar: cal), "每月 17 日")
+    }
+
+    func testNewEventDayCaption() {
+        let now = date(2026, 12, 9, 15, 30)
+        XCTAssertEqual(EventText.dayCaption(date(2026, 12, 9), today: now, calendar: cal), "今天")
+        XCTAssertEqual(EventText.dayCaption(date(2026, 12, 10, 23, 59), today: now, calendar: cal), "明天")
+        // 今年的其他日子沒有小字，昨天也一樣
+        XCTAssertNil(EventText.dayCaption(date(2026, 12, 11), today: now, calendar: cal))
+        XCTAssertNil(EventText.dayCaption(date(2026, 12, 8), today: now, calendar: cal))
+        XCTAssertNil(EventText.dayCaption(date(2026, 1, 1), today: now, calendar: cal))
+        // 不是今年才寫年份
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 5), today: now, calendar: cal), "2027年")
+        XCTAssertEqual(EventText.dayCaption(date(2025, 12, 31), today: now, calendar: cal), "2025年")
+        // 跨年的明天寫「明天」，後天才寫年份
+        let newYearsEve = date(2026, 12, 31, 22)
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 1), today: newYearsEve, calendar: cal), "明天")
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 2), today: newYearsEve, calendar: cal), "2027年")
+    }
+
+    func testNewEventTotalLength() {
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 60)), "共 1 小時")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 90)), "共 1 小時 30 分")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 45)), "共 45 分鐘")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 0)), "共 0 分鐘")
+        // 23:00 把結束調到 1:00：當成隔天，共 2 小時
+        let lateNight = NewEventRules.settingEnd(60, in: draft(date(2026, 12, 9), start: 23 * 60))
+        XCTAssertEqual(EventText.totalLength(lateNight), "共 2 小時")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 26 * 60)), "共 26 小時")
+        // 起訖顛倒、整日、多天都不顯示
+        XCTAssertNil(EventText.totalLength(draft(date(2026, 12, 9), duration: -30)))
+        var wholeDay = draft(date(2026, 12, 9))
+        wholeDay.kind = .allDay
+        XCTAssertNil(EventText.totalLength(wholeDay))
+        var trip = draft(date(2026, 12, 9))
+        trip.kind = .multiDay
+        trip.rangeStart = date(2026, 12, 9)
+        trip.rangeEnd = date(2026, 12, 12)
+        XCTAssertNil(EventText.totalLength(trip))
     }
 
     func testShareText() {

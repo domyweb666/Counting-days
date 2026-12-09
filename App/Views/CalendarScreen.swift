@@ -16,6 +16,8 @@ enum SheetKind: Identifiable {
     /// 全部的倒數日，從月曆上面那一列的「還有 N 個」點進來
     case countdowns
     case fullVersion(FullVersionReason)
+    /// 月曆空狀態那張卡的「管理行事曆」
+    case manageCalendars
 
     var id: String {
         switch self {
@@ -26,6 +28,7 @@ enum SheetKind: Identifiable {
         case .monthPicker: return "month"
         case .countdowns: return "countdowns"
         case .fullVersion(let reason): return "full" + reason.rawValue
+        case .manageCalendars: return "manageCalendars"
         }
     }
 }
@@ -113,7 +116,16 @@ struct CalendarScreen: View {
                 // 捲到底時多留一段，最後一列才不會被右下角的新增鈕蓋住
                 .contentMargins(.bottom, fabSize + DT.Space.s4, for: .scrollContent)
         }
-        .overlay(alignment: .bottomTrailing) { addButton }
+        .overlay(alignment: .bottomTrailing) {
+            // 點開一天時收起來：面板裡已經有「新增行程」，畫面上只留一個新增入口
+            ZStack {
+                if !isDayPanelOpen {
+                    addButton
+                        .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                }
+            }
+            .animation(Theme.Motion.change, value: isDayPanelOpen)
+        }
         .padding(.horizontal, Theme.Grid.margin)
         .padding(.top, DT.Space.s2)
         .background(Theme.bg.ignoresSafeArea())
@@ -177,7 +189,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit, .none:
             break
-        case .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = nil
         }
     }
@@ -191,7 +203,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .newEvent(vm.today)
         }
     }
@@ -204,7 +216,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .fullVersion(.widget)
         }
     }
@@ -258,6 +270,11 @@ struct CalendarScreen: View {
         }
         .animation(Theme.Motion.change, value: vm.isShowingThisMonth)
         .padding(.horizontal, inset)
+    }
+
+    /// 點了一天、面板正打開著。只有「月」有面板；換到別的檢視時被選的那天還記著，不算。
+    private var isDayPanelOpen: Bool {
+        app.settings.value.view == .month && vm.selected != nil
     }
 
     /// 右下角的新增鈕，浮在內容上面
@@ -562,7 +579,7 @@ struct CalendarScreen: View {
             ScrollView {
                 LazyVStack(spacing: DT.Space.s2) {
                     ForEach(vm.weeks) { week in
-                        WeekBlock(vm: vm, week: week, mode: mode, actions: actions)
+                        WeekBlock(vm: vm, week: week, mode: mode, actions: actions) { sheet = .manageCalendars }
                     }
                 }
                 .scrollTargetLayout()
@@ -620,6 +637,8 @@ struct CalendarScreen: View {
             }
         case .fullVersion(let reason):
             FullVersionSheet(reason: reason)
+        case .manageCalendars:
+            ManageCalendarsScreen()
         }
     }
 }
@@ -689,6 +708,8 @@ struct WeekBlock: View {
     let week: WeekModel
     let mode: DisplayMode
     let actions: CalendarActions
+    /// 空狀態那張卡的「管理行事曆」：打開設定裡那一頁
+    let manageCalendars: () -> Void
 
     /// 當天面板的代號，捲過去時用。照週不照天：同一週換點別天，面板是同一塊，只換內容。
     static func panelID(week: Date) -> String { "panel\(week.timeIntervalSinceReferenceDate)" }
@@ -706,7 +727,31 @@ struct WeekBlock: View {
                 DayPanel(vm: vm, day: day, actions: actions)
                     .id(Self.panelID(week: week.id))
             }
+            // 放在今天那週裡面，不另外當一列：捲動位置照週記，多一列會被當成一週
+            if week.days.contains(where: \.isToday), EmptyCalendar.shows(in: vm.weeks) {
+                emptyCard
+            }
         }
+    }
+
+    /// 讀得到的範圍裡一筆行程都沒有：先講行程從哪幾本行事曆來，再給兩條路。日期格照畫，卡片插在中間不蓋住。
+    private var emptyCard: some View {
+        let count = vm.shownCalendars.count
+        return VStack(spacing: 0) {
+            EmptyStateView(
+                systemImage: "calendar",
+                title: count == 0 ? "還沒有加入任何行事曆" : "這 \(count) 本行事曆裡還沒有任何行程"
+            )
+            HStack(spacing: DT.Space.s2) {
+                WideButton(title: "新增行程", kind: .secondary, systemImage: "plus") {
+                    actions.add(vm.focusDate)
+                }
+                WideButton(title: "管理行事曆", kind: .secondary, action: manageCalendars)
+            }
+        }
+        .padding(.horizontal, DT.Space.s4)
+        .padding(.bottom, DT.Space.s4)
+        .background(RoundedRectangle(cornerRadius: DT.Radius.xl).fill(Theme.card))
     }
 }
 
