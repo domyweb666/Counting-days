@@ -289,6 +289,59 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertTrue(day.headPips.isEmpty)
     }
 
+    // MARK: 彈性週色帶列補位
+
+    func testFlexFillsEmptyDaysInBandLane() {
+        // 11/22（日）到 11/28（六）：台南行從週六開始，這一週只蓋到第 6 欄
+        let events = [allDay("trip", "台南行", date(2026, 11, 28), days: 3),
+                      ev("a", "聚餐", date(2026, 11, 23, 18), cal: "M"),
+                      ev("b", "直播", date(2026, 11, 23, 20)),
+                      ev("c", "按摩", date(2026, 11, 28, 15), cal: "E")]
+        let week = builder(today: date(2026, 11, 14)).weeks(from: date(2026, 11, 22), to: date(2026, 11, 22), events: events)[0]
+        XCTAssertEqual(week.bandLanes, [0])
+        // 色帶列空著的週一補上那天第一件；週六被色帶蓋住，按摩留在下面
+        XCTAssertEqual(week.flexLaneFills[0]?.mapValues(\.id), [1: "a"])
+        XCTAssertEqual(week.flexEventsBelowBands(col: 1).map(\.id), ["b"])
+        XCTAssertEqual(week.flexEventsBelowBands(col: 6).map(\.id), ["c"])
+        // 只是畫的位置不同：當天的行程、主事件都沒變
+        XCTAssertEqual(week.days[1].events.map(\.id), ["a", "b"])
+        XCTAssertEqual(week.days[1].head?.id, "a")
+    }
+
+    func testFlexFillsTopDownAcrossLanes() {
+        // 11/15（日）到 11/21（六）：出差蓋第 1 到 3 欄（第 0 列），展覽蓋第 2 到 5 欄（第 1 列）
+        let events = [allDay("trip", "出差", date(2026, 11, 16), days: 3),
+                      allDay("expo", "展覽", date(2026, 11, 17), days: 4),
+                      ev("m", "回診", date(2026, 11, 16, 9)),
+                      ev("n", "週會", date(2026, 11, 17, 10)),
+                      ev("p", "錄影", date(2026, 11, 19, 9)),
+                      ev("q", "交稿", date(2026, 11, 19, 15)),
+                      ev("x", "早餐", date(2026, 11, 21, 9)),
+                      ev("y", "午餐", date(2026, 11, 21, 12)),
+                      ev("z", "晚餐", date(2026, 11, 21, 18))]
+        let week = builder(today: date(2026, 11, 14)).weeks(from: date(2026, 11, 15), to: date(2026, 11, 15), events: events)[0]
+        XCTAssertEqual(week.bandLanes, [0, 1])
+        let fills = week.flexLaneFills
+        // 第 0 列被出差蓋住、第 1 列空著：回診補進第 1 列
+        // 兩列都被蓋住：週會留在下面
+        // 第 0 列空著、第 1 列被蓋住：錄影補第 0 列，交稿留在下面
+        // 兩列都空著：照時間由上往下補，第三件留在下面
+        XCTAssertEqual(fills[0]?.mapValues(\.id), [4: "p", 6: "x"])
+        XCTAssertEqual(fills[1]?.mapValues(\.id), [1: "m", 6: "y"])
+        XCTAssertTrue(week.flexEventsBelowBands(col: 1).isEmpty)
+        XCTAssertEqual(week.flexEventsBelowBands(col: 2).map(\.id), ["n"])
+        XCTAssertEqual(week.flexEventsBelowBands(col: 4).map(\.id), ["q"])
+        XCTAssertEqual(week.flexEventsBelowBands(col: 6).map(\.id), ["z"])
+    }
+
+    func testFlexNoBandsNoFills() {
+        let events = [ev("d", "週會", date(2026, 11, 16, 10))]
+        let week = builder(today: date(2026, 11, 14)).weeks(from: date(2026, 11, 15), to: date(2026, 11, 15), events: events)[0]
+        XCTAssertTrue(week.bandLanes.isEmpty)
+        XCTAssertTrue(week.flexLaneFills.isEmpty)
+        XCTAssertEqual(week.flexEventsBelowBands(col: 1).map(\.id), ["d"])
+    }
+
     // MARK: 週條與清單
 
     func testStripItems() {

@@ -180,6 +180,40 @@ public struct LayoutBuilder: Sendable {
     }
 }
 
+// MARK: - 彈性週：色帶列補位
+
+extension WeekModel {
+    /// 這一週有跨日色帶的列，由上往下
+    public var bandLanes: [Int] {
+        Array(Set(segments.map { $0.band.lane })).sorted()
+    }
+
+    /// 彈性週：色帶那一列沒被色帶蓋到的日子，補上那天的單日行程。色帶列 → (第幾欄 → 行程)。
+    /// 一天有好幾列空著時，由上往下照當天的時間順序補，畫出來從上到下的先後才不會亂。
+    /// 主事件樣式有自己的規則（上面有寫字的色帶時單日行程縮成小色塊），不用這個。
+    public var flexLaneFills: [Int: [Int: ClassifiedEvent]] {
+        let lanes = bandLanes
+        var fills: [Int: [Int: ClassifiedEvent]] = [:]
+        for (col, day) in days.enumerated() {
+            var waiting = day.events[...]
+            for lane in lanes {
+                guard let next = waiting.first else { break }
+                let covered = segments.contains { $0.band.lane == lane && $0.startCol <= col && col <= $0.endCol }
+                if covered { continue }
+                fills[lane, default: [:]][col] = next
+                waiting = waiting.dropFirst()
+            }
+        }
+        return fills
+    }
+
+    /// 彈性週：補進色帶列以後，這一欄剩下要排在色帶下面的單日行程
+    public func flexEventsBelowBands(col: Int) -> [ClassifiedEvent] {
+        let lifted = Set(flexLaneFills.values.compactMap { $0[col]?.id })
+        return days[col].events.filter { !lifted.contains($0.id) }
+    }
+}
+
 // MARK: - 點一天展開的時間表
 
 public struct DetailRow: Identifiable, Hashable, Sendable {

@@ -106,11 +106,9 @@ struct ExpandedWeek: View {
         week.days.contains { vm.subline(for: $0) != nil }
     }
 
-    private var lanes: [Int] {
-        Array(Set(week.segments.map { $0.band.lane })).sorted()
-    }
-
     var body: some View {
+        // 主事件樣式照 D17 自己的規則，不補位
+        let fills: [Int: [Int: ClassifiedEvent]] = showAll ? week.flexLaneFills : [:]
         VStack(spacing: DT.Space.s1) {
             HStack(spacing: Theme.Grid.gap) {
                 ForEach(week.days) { day in
@@ -133,15 +131,15 @@ struct ExpandedWeek: View {
                     }
                 }
             }
-            ForEach(lanes, id: \.self) { lane in
-                BandLaneRow(vm: vm, week: week, segments: week.segments.filter { $0.band.lane == lane }, thin: BandStyle.isThin(lane: lane, mode: showAll ? .flex : .head))
+            ForEach(week.bandLanes, id: \.self) { lane in
+                BandLaneRow(vm: vm, week: week, segments: week.segments.filter { $0.band.lane == lane }, thin: BandStyle.isThin(lane: lane, mode: showAll ? .flex : .head), fills: fills[lane] ?? [:])
             }
             HStack(alignment: .top, spacing: Theme.Grid.gap) {
-                ForEach(week.days) { day in
+                ForEach(Array(week.days.enumerated()), id: \.element.id) { col, day in
                     Button {
                         vm.toggle(day.date)
                     } label: {
-                        DayColumn(vm: vm, day: day, showAll: showAll)
+                        DayColumn(vm: vm, day: day, showAll: showAll, events: showAll ? week.flexEventsBelowBands(col: col) : day.events)
                             .frame(maxWidth: .infinity, alignment: .top)
                             .contentShape(Rectangle())
                     }
@@ -161,6 +159,8 @@ struct DayColumn: View {
     let vm: CalendarViewModel
     let day: DayModel
     let showAll: Bool
+    /// 彈性週排在色帶下面的單日行程。已經補進色帶列的不在裡面，所以不直接用 `day.events`
+    let events: [ClassifiedEvent]
 
     static let maxChips = 5
     static let maxPips = 4
@@ -168,11 +168,11 @@ struct DayColumn: View {
     var body: some View {
         VStack(spacing: Theme.Grid.gap) {
             if showAll {
-                ForEach(day.events.prefix(Self.maxChips)) { e in
+                ForEach(events.prefix(Self.maxChips)) { e in
                     EventChip(vm: vm, label: e.label, categoryID: e.categoryID, isPast: day.isPast)
                 }
-                if day.events.count > Self.maxChips {
-                    Text("還有\(day.events.count - Self.maxChips)件")
+                if events.count > Self.maxChips {
+                    Text("還有\(events.count - Self.maxChips)件")
                         .sFont(11, .semibold)
                         .foregroundStyle(Theme.sub)
                         .lineLimit(1)
@@ -195,6 +195,10 @@ struct EventChip: View {
     let label: String
     let categoryID: String
     let isPast: Bool
+    /// 補進色帶列時跟色帶一樣高；同一列有兩行字的就一起長高，所以高度不設上限
+    var minHeight: CGFloat? = nil
+
+    private var maxHeight: CGFloat? { minHeight == nil ? nil : CGFloat.infinity }
 
     var body: some View {
         Text(label)
@@ -205,7 +209,7 @@ struct EventChip: View {
             .foregroundStyle(isPast ? Theme.sub : vm.onColor(categoryID))
             .padding(.vertical, 5)
             .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: maxHeight)
             .background(RoundedRectangle(cornerRadius: DT.Radius.sm).fill(isPast ? Theme.muted : vm.color(categoryID)))
     }
 }
@@ -237,20 +241,53 @@ struct BandLaneRow: View {
     let week: WeekModel
     let segments: [BandSegment]
     let thin: Bool
+    /// 彈性週：這一列色帶沒蓋到的日子補上的單日行程（第幾欄 → 行程）。主事件樣式是空的
+    var fills: [Int: ClassifiedEvent] = [:]
 
     private var height: CGFloat { thin ? Theme.Grid.bandThin : Theme.Grid.band }
 
     var body: some View {
+        if fills.isEmpty {
+            bands.frame(height: height)
+        } else {
+            // 補進來的行程有兩行字時整列一起長高，色帶跟著拉到同一個高度，這一列上下才對得齊
+            HStack(alignment: .top, spacing: Theme.Grid.gap) {
+                ForEach(Array(week.days.enumerated()), id: \.element.id) { col, day in
+                    fillCell(fills[col], day: day)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay(bands)
+        }
+    }
+
+    private var bands: some View {
         GeometryReader { geo in
             let gap = Theme.Grid.gap
             let colW = (geo.size.width - gap * 6) / 7
             ForEach(segments) { seg in
                 segmentView(seg)
-                    .frame(width: CGFloat(seg.span) * colW + CGFloat(seg.span - 1) * gap, height: height)
+                    .frame(width: CGFloat(seg.span) * colW + CGFloat(seg.span - 1) * gap, height: geo.size.height)
                     .offset(x: CGFloat(seg.startCol) * (colW + gap))
             }
         }
-        .frame(height: height)
+    }
+
+    @ViewBuilder
+    private func fillCell(_ event: ClassifiedEvent?, day: DayModel) -> some View {
+        if let event {
+            Button {
+                vm.toggle(day.date)
+            } label: {
+                EventChip(vm: vm, label: event.label, categoryID: event.categoryID, isPast: day.isPast, minHeight: height)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, 1)
+            .accessibilityHidden(true)
+        } else {
+            Color.clear.frame(maxWidth: .infinity, minHeight: height)
+        }
     }
 
     @ViewBuilder
