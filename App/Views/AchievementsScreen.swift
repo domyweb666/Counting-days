@@ -6,7 +6,8 @@ import CalendarCore
 // 上面「已解鎖 N / M」和進度條，下面分組的成就；拿到時從上面滑下來一條提示，三秒自己收，點一下也收。
 // 2026-12-13 多米：成就要有豆鍵那種貼紙質感。徽章改成貼紙：蒜頭形、白色裁切邊、落在紙上的影子、每張微微歪著貼；
 // 沒拿到的是淡淡的剪影（有門檻的中間一圈進度、驚喜型一個問號）；點開是大貼紙，可以拖著轉、反光只落在貼紙上，
-// 新拿到的第一次點開會「啪」一下貼上來。豆鍵的貼紙是畫好的圖，這裡先用程式畫蒜頭加圖示，圖之後再換。
+// 新拿到的第一次點開會「啪」一下貼上來。貼紙圖是 Higgsfield 生的 16 張蒜頭（.uiux/成就貼紙/生圖紀錄.md），
+// 白邊已經在圖裡，App 只加影子。
 // 資料在 App/Data/AchievementStore.swift，規則在 Core 的 Achievements.swift。
 
 /// 成就頁、貼紙、提示的尺寸與動畫
@@ -25,8 +26,6 @@ enum AchievementStyle {
     static let ringOff: CGFloat = 1
     /// 提示停多久自己收
     static let bannerStay: Double = 3
-    /// 白色裁切邊佔貼紙寬的比例
-    static let edge: CGFloat = 0.07
     /// 成就頁上每張貼紙歪的角度，照清單順序輪著用，看起來像一張張手貼的
     static let tilts: [Double] = [-5, 3, -2, 4, -4, 2, -3, 5]
     /// 大貼紙拖著轉最多轉幾度、沒人碰時斜著放的角度
@@ -37,40 +36,8 @@ enum AchievementStyle {
     static let stick = Animation.spring(duration: 0.62, bounce: 0.35).delay(0.2)
 }
 
-/// 蒜頭的輪廓（照 design/app-icon.svg 那顆蒜頭描的，含上面的蒜梗）。
-/// 蒜頭和蒜梗兩段都順時針畫，填色時疊在一起的地方不會變成洞
-struct GarlicShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        // svg 裡蒜頭佔的範圍：x 200～824、y 96～905
-        let box = CGRect(x: 200, y: 96, width: 624, height: 809)
-        let scale = min(rect.width / box.width, rect.height / box.height)
-        let dx = rect.midX - box.midX * scale
-        let dy = rect.midY - box.midY * scale
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * scale + dx, y: y * scale + dy) }
-
-        var path = Path()
-        path.move(to: p(512, 190))
-        path.addCurve(to: p(650, 360), control1: p(530, 250), control2: p(570, 310))
-        path.addCurve(to: p(808, 700), control1: p(790, 440), control2: p(840, 570))
-        path.addCurve(to: p(512, 905), control1: p(776, 835), control2: p(655, 905))
-        path.addCurve(to: p(216, 700), control1: p(369, 905), control2: p(248, 835))
-        path.addCurve(to: p(374, 360), control1: p(184, 570), control2: p(234, 440))
-        path.addCurve(to: p(512, 190), control1: p(454, 310), control2: p(494, 250))
-        path.closeSubpath()
-
-        path.move(to: p(478, 246))
-        path.addLine(to: p(478, 126))
-        path.addQuadCurve(to: p(508, 96), control: p(478, 96))
-        path.addLine(to: p(516, 96))
-        path.addQuadCurve(to: p(546, 126), control: p(546, 96))
-        path.addLine(to: p(546, 246))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// 一張成就貼紙。拿到的：白色裁切邊、類別色的蒜頭、中間圖示、底下一層影子。
-/// 沒拿到的：同一個形狀的淡剪影，有門檻的中間一圈進度，驚喜型一個問號，其他一把小鎖。
+/// 一張成就貼紙。拿到的：貼紙圖（白邊在圖裡）加一層落在紙上的影子。
+/// 沒拿到的：同一張圖壓成淡淡的剪影（白邊的輪廓還在），有門檻的中間一圈進度，驚喜型一個問號，其他一把小鎖。
 /// 圖不給語音朗讀，名稱和狀態由外面那一層唸
 struct AchievementSticker: View {
     let item: Achievement
@@ -79,41 +46,27 @@ struct AchievementSticker: View {
     /// 有門檻的才有：(現在, 要幾)
     var progress: (now: Int, need: Int)?
 
+    /// Assets 的 Stickers 資料夾，圖名是成就的代號
+    static func imageName(_ item: Achievement) -> String { "Stickers/\(item.id)" }
+
     var body: some View {
         ZStack {
             if on {
-                earned
+                Image(Self.imageName(item))
+                    .resizable()
+                    .scaledToFit()
+                    .shadow(color: Color.black.opacity(0.28), radius: size * 0.035, y: size * 0.04)
             } else {
-                GarlicShape().fill(Theme.muted)
+                Image(Self.imageName(item))
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .foregroundStyle(Theme.muted)
                 mark
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-
-    /// 四組成就各用一個預設類別的顏色（工作、生活、娛樂、休息），跟著主題換
-    private var colors: (fill: Color, on: Color) {
-        let groups = SuanAchievements.all.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
-        let index = groups.firstIndex(of: item.group) ?? 0
-        let key = Theme.defaultCategoryKeys[index % Theme.defaultCategoryKeys.count]
-        return Theme.category(hex: String(format: "%06X", key))
-    }
-
-    private var earned: some View {
-        let edge = size * AchievementStyle.edge
-        return ZStack {
-            GarlicShape()
-                .fill(Color.white)
-                .overlay(GarlicShape().stroke(Color.white, style: StrokeStyle(lineWidth: edge * 2, lineJoin: .round)))
-                .shadow(color: Color.black.opacity(0.28), radius: size * 0.035, y: size * 0.04)
-            GarlicShape()
-                .fill(colors.fill)
-            Image(systemName: item.icon)
-                .font(.system(size: size * 0.3, weight: .bold))
-                .foregroundStyle(colors.on)
-                .offset(y: size * 0.12)
-        }
     }
 
     @ViewBuilder
@@ -122,7 +75,7 @@ struct AchievementSticker: View {
             Text(verbatim: "?")
                 .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.sub)
-                .offset(y: size * 0.1)
+                .offset(y: size * 0.06)
         } else if let progress, progress.need > 0 {
             let line = max(2, size * 0.06)
             ZStack {
@@ -141,12 +94,12 @@ struct AchievementSticker: View {
                 }
             }
             .frame(width: size * 0.46, height: size * 0.46)
-            .offset(y: size * 0.12)
+            .offset(y: size * 0.06)
         } else {
             Image(systemName: "lock.fill")
                 .font(.system(size: size * 0.2, weight: .bold))
                 .foregroundStyle(Theme.sub)
-                .offset(y: size * 0.12)
+                .offset(y: size * 0.06)
         }
     }
 }
@@ -393,7 +346,7 @@ struct AchievementDetail: View {
             .opacity(stuck ? 1 : 0)
     }
 
-    /// 反光：一條斜的亮帶，左右轉時從一邊掃到另一邊；用蒜頭的形狀當遮罩，只亮在貼紙上
+    /// 反光：一條斜的亮帶，左右轉時從一邊掃到另一邊；用貼紙圖本身當遮罩，只亮在貼紙上
     private var glare: some View {
         let center = 1.4925 - 2 * (0.5 - tilt.y / AchievementStyle.tiltLimit * 0.45)
         return LinearGradient(
@@ -406,7 +359,11 @@ struct AchievementDetail: View {
             startPoint: UnitPoint(x: center - 1.36, y: -0.13),
             endPoint: UnitPoint(x: center + 1.36, y: 1.13)
         )
-        .mask { GarlicShape() }
+        .mask {
+            Image(AchievementSticker.imageName(item))
+                .resizable()
+                .scaledToFit()
+        }
         .opacity(on ? 1 : 0.35)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
