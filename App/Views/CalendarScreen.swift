@@ -122,8 +122,10 @@ struct CalendarScreen: View {
         // 側邊欄打開時，後面的月曆不讓 VoiceOver 唸
         .accessibilityHidden(showSideMenu)
         .overlay { sideMenu }
+        .overlay(alignment: .top) { AchievementBanner() }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .onAppear {
+            app.noteOpened()
             vm.autoDetectHolidaysIfNeeded()
             vm.rebuild()
             app.weather.refreshIfNeeded(settings: app.settings.value)
@@ -132,6 +134,8 @@ struct CalendarScreen: View {
         .onChange(of: app.store.changeToken) { vm.rebuild() }
         .onChange(of: app.settings.value) {
             vm.rebuild()
+            // 存了行程、加了倒數日、改了設定：看看有沒有新拿到的成就
+            app.achievements.sync(app.settings.value)
             // 在設定裡開了天氣或換了縣市，這裡就去抓
             app.weather.refreshIfNeeded(settings: app.settings.value)
         }
@@ -143,6 +147,7 @@ struct CalendarScreen: View {
         .onChange(of: app.purchase.isUnlocked) { vm.rebuild() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                app.noteOpened()
                 vm.forgetFetchedEvents()
                 vm.rebuild()
                 app.weather.refreshIfNeeded(settings: app.settings.value)

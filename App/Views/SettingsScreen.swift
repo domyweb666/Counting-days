@@ -14,6 +14,7 @@ struct SettingsScreen: View {
     @State private var showTimeZones = false
     @State private var showFullVersion = false
     @State private var showFamily = false
+    @State private var showAchievements = false
     @State private var showMail = false
     /// 上方跳一下的提示（例：已複製版本資訊）
     @State private var toast: String?
@@ -57,6 +58,7 @@ struct SettingsScreen: View {
         .sheet(isPresented: $showCategories) {
             CategorySettingsScreen()
         }
+        .overlay(alignment: .top) { AchievementBanner() }
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast)
@@ -149,6 +151,17 @@ struct SettingsScreen: View {
             }
         )
         return SectionCard(title: "一般") {
+            Button {
+                showAchievements = true
+            } label: {
+                VeggieRow(icon: "rosette", title: "成就", value: app.achievements.summary, accessory: .push)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("成就：已解鎖 \(app.achievements.count) 個，共 \(app.achievements.total) 個")
+            .sheet(isPresented: $showAchievements) {
+                AchievementsScreen()
+            }
+            Hairline()
             Menu {
                 Picker(VeggieText.appearance, selection: $appearance) {
                     ForEach(Appearance.allCases) { option in
