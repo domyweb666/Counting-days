@@ -73,6 +73,19 @@ final class SettingsStore {
         guard unlocked != isUnlocked else { return }
         isUnlocked = unlocked
         applyTheme()
+        addCountdownAfterPurchase()
+    }
+
+    /// 碰到倒數日上限、正要去完整版頁的那一筆。買成功（或恢復購買）就自動加進倒數日，回到詳情卡時開關已經打開；
+    /// 跟主題頁「試看中買成功直接套用」同一條規矩（閘門 4 第 77-B 題）。關掉完整版頁時要清掉，之後在別處買才不會被加。
+    /// 只放在記憶體，不存檔。
+    @ObservationIgnored var countdownAfterPurchase: String?
+
+    private func addCountdownAfterPurchase() {
+        guard isUnlocked, let id = countdownAfterPurchase else { return }
+        countdownAfterPurchase = nil
+        guard !value.countdowns.contains(id) else { return }
+        toggleCountdown(id)
     }
 
     /// 正式選一款主題。沒買的付費款選不進設定，回傳 false。

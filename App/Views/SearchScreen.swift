@@ -19,7 +19,22 @@ struct SearchScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // 「關掉這一頁」跟其他彈出頁一樣用右上白膠囊「完成」（2026-12-09 使用者決定）。
+        // 不用系統導覽列和 .searchable：導覽列的按鈕在 iOS 26 外面會再包一層玻璃，白膠囊變兩層；搜尋欄照地點頁的寫法自己畫。
+        VStack(alignment: .leading, spacing: DT.Space.s3) {
+            ZStack {
+                Text("搜尋")
+                    .dFont(DT.TypeScale.headline)
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                HStack {
+                    Spacer()
+                    PillTextButton(title: "完成") { dismiss() }
+                }
+            }
+            .padding(.horizontal, DT.Size.screenMargin)
+            searchField
+                .padding(.horizontal, DT.Size.screenMargin)
             ScrollView {
                 VStack(spacing: DT.Space.s4) {
                     if !hasQuery {
@@ -55,29 +70,50 @@ struct SearchScreen: View {
                 .padding(.top, DT.Space.s2)
                 .padding(.bottom, DT.Space.s8)
             }
-            .background(Theme.bg.ignoresSafeArea())
-            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "標題或地點")
-            // 字一改，上一次還沒查完的就被取消
-            .task(id: text) {
-                let query = text
-                if hasQuery {
-                    try? await Task.sleep(for: typingPause)
-                    guard !Task.isCancelled else { return }
-                }
-                let found = await app.store.search(query, today: vm.today, calendar: vm.calendar, hidden: app.settings.value.hiddenCalendarIDs)
+        }
+        .padding(.top, DT.Space.s4)
+        .background(Theme.bg.ignoresSafeArea())
+        // 字一改，上一次還沒查完的就被取消
+        .task(id: text) {
+            let query = text
+            if hasQuery {
+                try? await Task.sleep(for: typingPause)
                 guard !Task.isCancelled else { return }
-                results = found
-                searchedText = query
             }
-            .navigationTitle("搜尋")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("關閉") { dismiss() }
-                }
-            }
+            let found = await app.store.search(query, today: vm.today, calendar: vm.calendar, hidden: app.settings.value.hiddenCalendarIDs)
+            guard !Task.isCancelled else { return }
+            results = found
+            searchedText = query
         }
         .tint(Theme.accent)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: DT.Space.s2) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.sub)
+                .accessibilityHidden(true)
+            TextField("標題或地點", text: $text)
+                .dFont(DT.TypeScale.body)
+                .foregroundStyle(Theme.ink)
+                .submitLabel(.search)
+                .accessibilityLabel("搜尋行程")
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Theme.tertiary)
+                        .frame(width: DT.Size.touch, height: DT.Size.touch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除")
+            }
+        }
+        .padding(.horizontal, DT.Space.s3)
+        .frame(minHeight: DT.Size.touch)
+        .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(Theme.card))
     }
 
     private func row(_ event: CalEvent) -> some View {

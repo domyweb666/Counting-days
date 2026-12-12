@@ -134,7 +134,8 @@ struct PickerCapsule: View {
         }
         .foregroundStyle(Theme.strong)
         .padding(.horizontal, DT.Space.s3)
-        .frame(height: DT.Size.pickerHeight)
+        // 可以點的東西至少 44（2026-12-09 使用者決定綠膠囊不收，只拉高）
+        .frame(height: DT.Size.touch)
         .background(Capsule().fill(Theme.soft))
     }
 }
@@ -143,7 +144,8 @@ struct PickerCapsule: View {
 struct EmptyStateView: View {
     let systemImage: String
     let title: String
-    let message: String
+    /// 月曆的空狀態只有一行字，沒有這一行
+    var message: String?
 
     var body: some View {
         VStack(spacing: DT.Space.s3) {
@@ -156,10 +158,12 @@ struct EmptyStateView: View {
                 .dFont(DT.TypeScale.title3)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
-            Text(message)
-                .dFont(DT.TypeScale.subheadline)
-                .foregroundStyle(Theme.sub)
-                .multilineTextAlignment(.center)
+            if let message {
+                Text(message)
+                    .dFont(DT.TypeScale.subheadline)
+                    .foregroundStyle(Theme.sub)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(.vertical, DT.Space.s8)
         .padding(.horizontal, DT.Space.s6)
