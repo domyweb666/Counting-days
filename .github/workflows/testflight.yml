@@ -1,16 +1,24 @@
 name: testflight
 
-# 只能手動啟動：到 GitHub 的 Actions 頁選這個流程，按 Run workflow。
+# 兩種方式啟動：
+#   1. 手動：到 GitHub 的 Actions 頁選這個流程，按 Run workflow。
+#   2. 自動（2026-12-12 加，多米要 Claude 能自己送測）：推上任何分支、commit 訊息有「[testflight]」。
+#      沒有這個字的分支推送整條跳過，也不進下面的 concurrency 群組，免得把排隊中的那次取消掉。
 on:
+  push:
+    branches: ['**']
   workflow_dispatch:
 
 concurrency:
-  group: testflight
+  group: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[testflight]')) && format('skip-{0}', github.run_id) || 'testflight' }}
   cancel-in-progress: false
 
 jobs:
   upload:
     name: 簽章並上傳 TestFlight
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.message, '[testflight]')
     runs-on: macos-15
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
