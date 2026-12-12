@@ -131,7 +131,6 @@ struct EventMenu: View {
         let s = vm.settings.value
         let isDone = s.doneEvents.contains(event.id)
         Button(isDone ? "取消做完了" : "標成做完了", systemImage: isDone ? "arrow.uturn.backward.circle" : "checkmark.circle") {
-            used()
             vm.settings.toggleDone(event.id)
         }
         if canPin {
