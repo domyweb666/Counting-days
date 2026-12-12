@@ -100,9 +100,9 @@ final class CalendarViewModel {
     var selected: Date?
     /// 捲動位置：畫面最上面那一週
     var topWeekID: Date?
-    /// 清單方式的小月曆顯示哪個月
+    /// 月檢視現在看的是哪個月（清單的小月曆、其他三種樣式那一頁都看這個）
     private(set) var listMonth: Date
-    /// 小月曆上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
+    /// 上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
     private(set) var listMonthForward = true
     /// 每點開一天就加一，月曆收到就把那天的面板捲到看得見。跳到某一天不算，那裡有自己的捲動。
     private(set) var panelReveal = 0
@@ -200,9 +200,8 @@ final class CalendarViewModel {
             let days = timelineDays
             return days.isEmpty ? today : days[days.count / 2]
         case .month:
-            if settings.effectiveMode == .list { return listMonth }
-            let top = topWeekID ?? builder.startOfWeek(today)
-            return builder.addDays(top, 10)
+            // 2026-12-12 起月檢視一頁一個月，四種樣式都照現在看的那個月
+            return listMonth
         }
     }
 
@@ -536,7 +535,7 @@ final class CalendarViewModel {
         rebuild()
     }
 
-    /// 清單方式的小月曆要畫的那幾週
+    /// 月檢視這一頁要畫的那幾週（清單的小月曆也用這個）
     var listWeeks: [WeekModel] {
         let next = Self.shift(listMonth, months: 1, calendar)
         return weeks.filter { week in

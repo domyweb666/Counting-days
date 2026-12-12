@@ -84,9 +84,8 @@ struct CalendarScreen: View {
     private let fabSize: CGFloat = 56
     /// 月曆上面那一列最多直接放幾個倒數日（手機寬度通常只放得下一到兩個）
     private let countdownStripMax = 4
-    /// 剛進月曆時，等多久再指定一次捲動位置；清掉與放回之間隔多久
-    private let settleDelay: Double = 0.15
-    private let settleGap: Double = 0.05
+    /// 月曆上手指橫向動多遠開始算換月
+    private let monthSwipeStart: CGFloat = 20
     /// 側邊欄的寬度、logo 的邊長、手指橫向動多遠開始跟著移
     private let sideMenuWidth: CGFloat = 288
     private let sideMenuLogo: CGFloat = 40
@@ -130,7 +129,6 @@ struct CalendarScreen: View {
             vm.rebuild()
             app.weather.refreshIfNeeded(settings: app.settings.value)
         }
-        .task { await settleFirstScroll() }
         .onChange(of: app.store.changeToken) { vm.rebuild() }
         .onChange(of: app.settings.value) {
             vm.rebuild()
@@ -217,22 +215,6 @@ struct CalendarScreen: View {
     /// 剛進月曆時，行程還沒載進來就先指定了捲動位置，上面那些收成一行的週高度還沒確定，
     /// 結果會差半列，今天那一週的日期被星期列蓋住。等排好之後再指定一次。
     /// 位置要「有變」才會捲，所以先清掉再放回去。
-    private func settleFirstScroll() async {
-        let week = vm.topWeekID
-        do {
-            try await Task.sleep(for: .seconds(settleDelay))
-            // 這段時間使用者自己捲了，就不要把他拉回去
-            guard vm.topWeekID == week else { return }
-            vm.topWeekID = nil
-            try await Task.sleep(for: .seconds(settleGap))
-            guard vm.topWeekID == nil else { return }
-            vm.topWeekID = week
-        } catch {
-            // 只有畫面離開、工作被取消才會到這裡，不用再捲
-            return
-        }
-    }
-
     // MARK: 標題列
 
     private var header: some View {
@@ -546,7 +528,7 @@ struct CalendarScreen: View {
             } else {
                 VStack(spacing: DT.Space.s2) {
                     if mode != .strips { weekdayHeader }
-                    weekScroll
+                    monthPager
                 }
             }
         }
@@ -561,37 +543,66 @@ struct CalendarScreen: View {
         .accessibilityHidden(true)
     }
 
-    private var weekScroll: some View {
-        @Bindable var model = vm
-        return ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: DT.Space.s2) {
-                    ForEach(vm.weeks) { week in
-                        WeekBlock(vm: vm, week: week, mode: mode, actions: actions)
+    /// 月檢視一頁一個月（2026-12-12 多米要的「改成橫的，才能完整顯示一整個月」）：
+    /// 左右滑換月，新的月份從那一邊滑進來；那個月的週放得下就整個看到，放不下才在這一頁裡上下捲。
+    /// 「看的是哪個月」跟清單樣式共用 `vm.listMonth`，標題、回到今天、跳到某一天都照它。
+    private var monthPager: some View {
+        ZStack(alignment: .top) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: DT.Space.s2) {
+                        ForEach(vm.listWeeks) { week in
+                            WeekBlock(vm: vm, week: week, mode: mode, actions: actions)
+                        }
+                    }
+                    .padding(.bottom, DT.Space.s2)
+                }
+                // 點開的面板超出畫面才捲，捲到剛好露出整塊；本來就看得到的不動（anchor 不給就是這個意思）
+                .onChange(of: vm.panelReveal) {
+                    guard let day = vm.selected else { return }
+                    withAnimation(Theme.Motion.change) {
+                        proxy.scrollTo(WeekBlock.panelID(week: vm.builder.startOfWeek(day)), anchor: nil)
                     }
                 }
-                .scrollTargetLayout()
-                .padding(.bottom, DT.Space.s2)
-                HStack(spacing: DT.Space.s2) {
-                    WideButton(title: "更早的月份", kind: .secondary) { vm.loadEarlier() }
-                    WideButton(title: "更晚的月份", kind: .secondary) { vm.loadLater() }
-                }
-                .padding(.horizontal, inset)
-                .padding(.bottom, DT.Space.s8)
-            }
-            .scrollPosition(id: $model.topWeekID, anchor: .top)
-            // 點開的面板超出畫面才捲，捲到剛好露出整塊；本來就看得到的不動（anchor 不給就是這個意思）
-            .onChange(of: vm.panelReveal) {
-                guard let day = vm.selected else { return }
-                withAnimation(Theme.Motion.change) {
+                // 從搜尋、倒數日、小工具跳過來：那天在月底也要看得到
+                .onAppear {
+                    guard let day = vm.selected, vm.isInListMonth(day) else { return }
                     proxy.scrollTo(WeekBlock.panelID(week: vm.builder.startOfWeek(day)), anchor: nil)
                 }
             }
-            .onChange(of: vm.topRealign) {
-                guard let week = vm.topWeekID else { return }
-                withAnimation(Theme.Motion.transition) { proxy.scrollTo(week, anchor: .top) }
-            }
+            // 整頁當成新的一個月：捲動位置從頭開始，兩個月共用的那一週也不會自己飛來飛去
+            .id(vm.listMonth)
+            .transition(monthTransition)
         }
+        .clipped()
+        .animation(reduceMotion ? Theme.Motion.change : Theme.Motion.transition, value: vm.listMonth)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: monthSwipeStart)
+                .onEnded { value in
+                    let across = value.translation.width
+                    // 上下捲不算，橫的比直的多才算換月
+                    guard abs(across) > abs(value.translation.height) else { return }
+                    let direction = across < 0 ? 1 : -1
+                    // 換算成以要翻的那個方向為正
+                    let velocity = value.velocity.width * CGFloat(-direction)
+                    guard SwipeRules.commits(distance: Double(abs(across)), velocity: Double(velocity)) else { return }
+                    vm.shiftListMonth(direction)
+                }
+        )
+        // 換月時輕輕點一下
+        .sensoryFeedback(.selection, trigger: vm.listMonth)
+        .accessibilityAction(named: "上個月") { vm.shiftListMonth(-1) }
+        .accessibilityAction(named: "下個月") { vm.shiftListMonth(1) }
+    }
+
+    /// 換月：新的月份從滑的那一邊進來，舊的往另一邊出去。開了「減少動態效果」就只淡入淡出。
+    private var monthTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let forward = vm.listMonthForward
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading),
+            removal: .move(edge: forward ? .leading : .trailing)
+        )
     }
 
     // MARK: 彈出畫面
