@@ -88,6 +88,21 @@ public enum SuanAchievements {
         return made
     }
 
+    /// 有門檻的那幾個（存行程幾筆、打開幾天、同時幾個倒數日）現在數到哪：(現在, 要幾)。
+    /// 成就頁沒拿到的貼紙中間畫一圈進度用。現在的數字不會超過門檻；沒有門檻的成就是 nil
+    public static func progress(_ id: String, _ s: AppSettings) -> (now: Int, need: Int)? {
+        if let step = saveSteps.first(where: { $0.id == id }) {
+            return (min(s.savedEventCount, step.need), step.need)
+        }
+        if let step = daySteps.first(where: { $0.id == id }) {
+            return (min(s.openedDayCount, step.need), step.need)
+        }
+        if id == "countdown3" {
+            return (min(s.countdowns.count, countdownMany), countdownMany)
+        }
+        return nil
+    }
+
     /// 類別的名稱或顏色跟預設的不一樣、或多了少了。只比名稱和顏色，順序不算
     static func categoriesChanged(_ categories: [EventCategory]) -> Bool {
         let now = Set(categories.map { "\($0.id)|\($0.name)|\($0.colorHex.uppercased())" })

@@ -71,6 +71,23 @@ final class AchievementsTests: XCTestCase {
         XCTAssertEqual(SuanAchievements.earned(s), ["days7", "days30"])
     }
 
+    func testProgressForStepsOnly() {
+        var s = AppSettings()
+        s.savedEventCount = 7
+        s.openedDayCount = 40
+        s.countdowns = ["a"]
+        XCTAssertEqual(SuanAchievements.progress("save10", s)?.now, 7)
+        XCTAssertEqual(SuanAchievements.progress("save10", s)?.need, 10)
+        // 超過門檻的停在門檻，不會寫成 40 / 30
+        XCTAssertEqual(SuanAchievements.progress("days30", s)?.now, 30)
+        XCTAssertEqual(SuanAchievements.progress("days100", s)?.now, 40)
+        XCTAssertEqual(SuanAchievements.progress("countdown3", s)?.now, 1)
+        XCTAssertEqual(SuanAchievements.progress("countdown3", s)?.need, SuanAchievements.countdownMany)
+        // 沒有門檻的、不存在的代號都沒有進度
+        XCTAssertNil(SuanAchievements.progress("pin", s))
+        XCTAssertNil(SuanAchievements.progress("nope", s))
+    }
+
     func testOldSettingsWithoutNewFieldsStillDecode() throws {
         let data = Data(#"{"savedEventCount":12}"#.utf8)
         let s = try JSONDecoder().decode(AppSettings.self, from: data)
