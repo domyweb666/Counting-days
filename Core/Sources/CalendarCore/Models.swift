@@ -134,6 +134,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var savedEventCount: Int
     /// 上次請 iOS 跳評分視窗時的版本（例："1.0.1"）。沒請過是 nil。
     public var reviewAskedVersion: String?
+    /// 累積打開過幾天（不用連續），成就用。同一天打開幾次都只算一天
+    public var openedDayCount: Int
+    /// 上次記到的那一天（"2026-12-12"），同一天第二次打開就不再加
+    public var lastOpenedDay: String?
 
     /// 新加入的行事曆、沒分到類別的行程都歸這一類，所以選最廣的「生活」
     public static let fallbackCategoryID = "life"
@@ -170,7 +174,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         eventCategory: [String: String] = [:],
         firstOpenedAt: Date? = nil,
         savedEventCount: Int = 0,
-        reviewAskedVersion: String? = nil
+        reviewAskedVersion: String? = nil,
+        openedDayCount: Int = 0,
+        lastOpenedDay: String? = nil
     ) {
         self.categories = categories
         self.calendarCategory = calendarCategory
@@ -196,6 +202,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.firstOpenedAt = firstOpenedAt
         self.savedEventCount = savedEventCount
         self.reviewAskedVersion = reviewAskedVersion
+        self.openedDayCount = openedDayCount
+        self.lastOpenedDay = lastOpenedDay
     }
 
     // 之後版本加欄位時，舊資料少了欄位也要讀得回來，所以每個欄位都給預設值。
@@ -226,6 +234,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         firstOpenedAt = try c.decodeIfPresent(Date.self, forKey: .firstOpenedAt)
         savedEventCount = try c.decodeIfPresent(Int.self, forKey: .savedEventCount) ?? d.savedEventCount
         reviewAskedVersion = try c.decodeIfPresent(String.self, forKey: .reviewAskedVersion)
+        openedDayCount = try c.decodeIfPresent(Int.self, forKey: .openedDayCount) ?? d.openedDayCount
+        lastOpenedDay = try c.decodeIfPresent(String.self, forKey: .lastOpenedDay)
         if categories.isEmpty { categories = d.categories }
     }
 

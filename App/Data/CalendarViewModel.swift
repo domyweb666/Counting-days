@@ -31,6 +31,7 @@ final class AppModel {
     let vm: CalendarViewModel
     let purchase: PurchaseStore
     let weather: WeatherStore
+    let achievements: AchievementStore
     @ObservationIgnored private var controlObserver: NSObjectProtocol?
 
     init() {
@@ -41,6 +42,7 @@ final class AppModel {
         self.purchase = PurchaseStore(onChange: { settings.setUnlocked($0) })
         self.vm = CalendarViewModel(store: store, settings: settings)
         self.weather = WeatherStore()
+        self.achievements = AchievementStore()
         // 評分時機要知道裝了幾天。舊版升上來的沒有這筆，從打開新版這天開始算
         if settings.value.firstOpenedAt == nil {
             settings.update { $0.firstOpenedAt = Date() }
@@ -55,6 +57,14 @@ final class AppModel {
         ) { [weak self] _ in
             Task { @MainActor in self?.vm.openNewEventFromControl() }
         }
+    }
+
+    /// 打開蒜日子（冷開機、回到前景）時呼叫：今天第一次打開就累積一天，再對一次成就
+    func noteOpened() {
+        settings.update { s in
+            OpenedDays.record(&s, now: Date(), calendar: s.displayCalendar(device: .current))
+        }
+        achievements.sync(settings.value)
     }
 
     /// 那一天要顯示的天氣。沒開天氣、沒選縣市、那天沒有預報（過去的日子、十天以後）都是 nil，畫面上就不顯示。
@@ -90,9 +100,9 @@ final class CalendarViewModel {
     var selected: Date?
     /// 捲動位置：畫面最上面那一週
     var topWeekID: Date?
-    /// 清單方式的小月曆顯示哪個月
+    /// 月檢視現在看的是哪個月（清單的小月曆、其他三種樣式那一頁都看這個）
     private(set) var listMonth: Date
-    /// 小月曆上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
+    /// 上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
     private(set) var listMonthForward = true
     /// 每點開一天就加一，月曆收到就把那天的面板捲到看得見。跳到某一天不算，那裡有自己的捲動。
     private(set) var panelReveal = 0
@@ -190,9 +200,8 @@ final class CalendarViewModel {
             let days = timelineDays
             return days.isEmpty ? today : days[days.count / 2]
         case .month:
-            if settings.effectiveMode == .list { return listMonth }
-            let top = topWeekID ?? builder.startOfWeek(today)
-            return builder.addDays(top, 10)
+            // 2026-12-12 起月檢視一頁一個月，四種樣式都照現在看的那個月
+            return listMonth
         }
     }
 
@@ -526,7 +535,7 @@ final class CalendarViewModel {
         rebuild()
     }
 
-    /// 清單方式的小月曆要畫的那幾週
+    /// 月檢視這一頁要畫的那幾週（清單的小月曆也用這個）
     var listWeeks: [WeekModel] {
         let next = Self.shift(listMonth, months: 1, calendar)
         return weeks.filter { week in
