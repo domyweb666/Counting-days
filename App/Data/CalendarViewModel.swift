@@ -308,10 +308,22 @@ final class CalendarViewModel {
         return previewBuilder.weeks(from: today, to: lastDay, events: events).first
     }
 
-    /// 月曆樣式頁「清單」預覽下面那幾張「接下來」的卡，從預覽那一週算
-    func themePreviewUpcoming(in week: WeekModel, count: Int = 3) -> [UpcomingCard] {
+    /// 月曆樣式頁的預覽：今天這週起五週、套上範例行程，看得出一整個月排起來的樣子。
+    /// 跟月曆一樣照使用者的一週第一天排，不像主題頁把今天放最左邊。只算出一份拿去畫，外面的月曆不受影響。
+    func modePreviewMonth() -> [WeekModel] {
         let previewBuilder = LayoutBuilder(calendar: calendar, today: today, settings: previewSettings)
-        return Array(previewBuilder.upcoming(in: [week], limit: count).prefix(count))
+        let first = previewBuilder.startOfWeek(today)
+        let last = previewBuilder.addDays(first, Self.modePreviewWeekCount * 7 - 1)
+        return previewBuilder.weeks(from: first, to: last, events: SampleEvents.events(today: today, calendar: calendar))
+    }
+
+    /// 樣式預覽排幾週：五週才蓋得住一整個月
+    static let modePreviewWeekCount = 5
+
+    /// 月曆樣式頁「清單」預覽下面那幾張「接下來」的卡，從預覽那幾週算
+    func themePreviewUpcoming(in weeks: [WeekModel], count: Int = 3) -> [UpcomingCard] {
+        let previewBuilder = LayoutBuilder(calendar: calendar, today: today, settings: previewSettings)
+        return Array(previewBuilder.upcoming(in: weeks, limit: count).prefix(count))
     }
 
     /// 月曆載入範圍內的行程。查詢條件跟上一次一樣就沿用，不再問系統行事曆。
