@@ -53,6 +53,8 @@ public enum CalendarOrder {
 public enum CellText {
     /// 全形字算 2、半形字算 1，一格兩行共 12。
     public static let maxUnits = 12
+    /// 只放一行的方塊（補到色帶那一列的）放得下多少：一行 6，字縮到 0.75 倍時放得下 8。
+    public static let oneLineUnits = 8
 
     public static func units(_ text: String) -> Int {
         text.reduce(0) { $0 + ($1.isASCII ? 1 : 2) }

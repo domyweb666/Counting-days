@@ -85,7 +85,8 @@ public struct LayoutBuilder: Sendable {
                     firstDay: firstDay,
                     lastDay: last,
                     totalDays: dayDistance(from: firstDay, to: last) + 1,
-                    lane: 0
+                    lane: 0,
+                    isDone: settings.doneEvents.contains(event.id)
                 ))
                 continue
             }
@@ -94,7 +95,8 @@ public struct LayoutBuilder: Sendable {
                 event: event,
                 categoryID: categoryID,
                 label: CellText.label(title: event.title, shortName: settings.shortNames[event.seriesID]),
-                isPinned: settings.pinned.contains(event.seriesID)
+                isPinned: settings.pinned.contains(event.seriesID),
+                isDone: settings.doneEvents.contains(event.id)
             )
             if event.isDailyRoutine {
                 routines[firstDay, default: []].append(classified)
@@ -196,6 +198,8 @@ public struct DetailRow: Identifiable, Hashable, Sendable {
     public var categoryID: String
     public var event: CalEvent
     public var isPinned: Bool
+    /// 使用者打勾做完了
+    public var isDone: Bool = false
 
     public var id: String { event.id }
 }
@@ -217,7 +221,8 @@ extension LayoutBuilder {
                 title: band.event.title,
                 categoryID: band.categoryID,
                 event: band.event,
-                isPinned: false
+                isPinned: false,
+                isDone: band.isDone
             ))
         }
         for e in day.events {
@@ -227,7 +232,8 @@ extension LayoutBuilder {
                 title: e.event.title,
                 categoryID: e.categoryID,
                 event: e.event,
-                isPinned: e.isPinned
+                isPinned: e.isPinned,
+                isDone: e.isDone
             ))
         }
         for e in day.routines {
@@ -237,7 +243,8 @@ extension LayoutBuilder {
                 title: e.event.title,
                 categoryID: e.categoryID,
                 event: e.event,
-                isPinned: false
+                isPinned: false,
+                isDone: e.isDone
             ))
         }
         return rows

@@ -176,6 +176,13 @@ final class SettingsStore {
         }
     }
 
+    /// 行程打勾／取消。存每一次發生的識別碼，重複行程每次分開算
+    func toggleDone(_ eventID: String) {
+        update {
+            if $0.doneEvents.contains(eventID) { $0.doneEvents.remove(eventID) } else { $0.doneEvents.insert(eventID) }
+        }
+    }
+
     func setShortName(_ name: String, for seriesID: String) {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         update {
