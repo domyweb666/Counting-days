@@ -71,7 +71,7 @@ struct DayPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .padding(.trailing, row.isSolid ? -DT.Space.s2 : 0)
+        // 實色列和一般列的圓圈要在同一條直線上，所以不跟著色塊往外推
         .accessibilityLabel((row.isDone ? "取消做完了：" : "標成做完了：") + row.title)
     }
 
@@ -215,8 +215,8 @@ struct DetailRowView: View {
         }
         .foregroundStyle(fg)
         .padding(.leading, DT.Space.s3)
-        // 右邊留給疊上去的圓圈
-        .padding(.trailing, DT.Size.touch)
+        // 右邊留給疊上去的圓圈。色塊往外多伸了 s2，圓圈沒跟著伸，留白要多算這一段
+        .padding(.trailing, DT.Size.touch + DT.Space.s2)
         .padding(.vertical, DT.Space.s2)
         .frame(maxWidth: .infinity, minHeight: DT.Size.row, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(bg))
