@@ -46,6 +46,11 @@ struct SettingsScreen: View {
                         if let message = settings.errorMessage {
                             Text(message).dFont(DT.TypeScale.footnote).foregroundStyle(Theme.destructive)
                         }
+                        // 成就卡放最上面，跟豆鍵、茄記一樣（2026-12-13 多米）。原本收在「一般」裡的那一列拿掉
+                        AchievementsEntry { showAchievements = true }
+                            .sheet(isPresented: $showAchievements) {
+                                AchievementsScreen()
+                            }
                         // 順序照《蔬菜家族 App 共用基本元素規格》：蒜日子自己的 → 一般 → 購買 → 支援 → 關於 → 頁尾
                         displaySection
                         weatherSection
@@ -164,17 +169,6 @@ struct SettingsScreen: View {
             }
         )
         return SectionCard(title: "一般") {
-            Button {
-                showAchievements = true
-            } label: {
-                VeggieRow(icon: "rosette", title: "成就", value: app.achievements.summary, accessory: .push)
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("成就：已解鎖 \(app.achievements.count) 個，共 \(app.achievements.total) 個")
-            .sheet(isPresented: $showAchievements) {
-                AchievementsScreen()
-            }
-            Hairline()
             Menu {
                 Picker(VeggieText.appearance, selection: $appearance) {
                     ForEach(Appearance.allCases) { option in

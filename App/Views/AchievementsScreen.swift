@@ -20,6 +20,16 @@ enum AchievementStyle {
     static let bigSticker: CGFloat = 260
     /// 一格最窄多寬，放不下就少一欄
     static let cellMin: CGFloat = 96
+    /// 設定頁最上面那張成就卡：一張小卡多寬、裡面的貼紙多大、最多排幾張（照豆鍵、茄記的成就卡）
+    static let entryCard: CGFloat = 128
+    static let entrySticker: CGFloat = 88
+    static let entryLimit = 6
+    /// 成就卡在主色上面：小卡的底、分隔線、次要的字各用幾成的字色
+    static let entryTile: Double = 0.12
+    static let entryLine: Double = 0.18
+    static let entrySecondary: Double = 0.72
+    /// 成就卡下半部壓暗一點，看起來有厚度
+    static let entryShade: Double = 0.16
     /// 「已解鎖」下面的進度條
     static let bar: CGFloat = 8
     /// 外框細線
@@ -104,7 +114,7 @@ struct AchievementSticker: View {
     }
 }
 
-/// 設定 › 一般 › 成就
+/// 設定最上面成就卡的「所有成就 ›」
 struct AchievementsScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -231,6 +241,173 @@ struct AchievementsScreen: View {
 }
 
 /// 成就頁點開的那一張
+/// 設定頁最上面的成就卡（2026-12-13 多米：「像豆鍵、茄記那樣直接顯示在最上方」）。
+/// 主色的卡，標題和拿到幾張，一排橫滑的貼紙小卡（還沒點開看過的排前面，再來是最近拿到的），最下面「所有成就 ›」。
+/// 豆鍵那張還會排「快拿到的」，這裡不排：沒拿到的剪影和進度圈是照白底配的色，放在主色上看不清楚。
+/// 底色用主題的主色，不像豆鍵、茄記寫死一個深色：蒜日子的主題可以換，卡要跟著換
+struct AchievementsEntry: View {
+    @Environment(AppModel.self) private var app
+    /// 打開「所有成就」
+    let openAll: () -> Void
+
+    @State private var opened: OpenedSticker?
+    @ScaledMetric(relativeTo: .body) private var cardWidth = AchievementStyle.entryCard
+    @ScaledMetric(relativeTo: .body) private var stickerSize = AchievementStyle.entrySticker
+
+    private var book: AchievementStore { app.achievements }
+    private var secondary: Color { Theme.onAccent.opacity(AchievementStyle.entrySecondary) }
+
+    /// 要排出來的貼紙：沒點開看過的在前，其他照拿到的時間新的在前
+    private var strip: [Achievement] {
+        let earned = book.all.filter { book.has($0.id) }
+        let sorted = earned.sorted { a, b in
+            let newA = book.isNew(a.id), newB = book.isNew(b.id)
+            if newA != newB { return newA }
+            return (book.earnedAt[a.id] ?? .distantPast) > (book.earnedAt[b.id] ?? .distantPast)
+        }
+        return Array(sorted.prefix(AchievementStyle.entryLimit))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            let items = strip
+            if items.isEmpty {
+                Text("還沒拿到貼紙，用著用著就會有")
+                    .dFont(DT.TypeScale.subheadline)
+                    .foregroundStyle(secondary)
+                    .padding(.horizontal, DT.Space.s4)
+                    .padding(.top, DT.Space.s1)
+                    .padding(.bottom, DT.Space.s4)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: DT.Space.s3) {
+                        ForEach(items) { card($0) }
+                    }
+                    .padding(.horizontal, DT.Space.s4)
+                    .padding(.vertical, DT.Space.s3)
+                }
+            }
+            Rectangle()
+                .fill(Theme.onAccent.opacity(AchievementStyle.entryLine))
+                .frame(height: DT.Size.hairline)
+            seeAllRow
+        }
+        .background(
+            RoundedRectangle(cornerRadius: DT.Radius.xxl)
+                .fill(Theme.accent)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DT.Radius.xxl)
+                        .fill(LinearGradient(colors: [.clear, Color.black.opacity(AchievementStyle.entryShade)], startPoint: .top, endPoint: .bottom))
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: DT.Radius.xxl))
+        .sheet(item: $opened) { sticker in
+            AchievementDetail(item: sticker.item, fresh: sticker.fresh)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DT.Space.s2) {
+            Text("成就")
+                .dFont(DT.TypeScale.title3)
+                .foregroundStyle(Theme.onAccent)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: DT.Space.s2)
+            Text("\(book.summary) 張")
+                .dFont(DT.TypeScale.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(secondary)
+                .accessibilityLabel("拿到 \(book.count) 張，共 \(book.total) 張")
+        }
+        .padding(.horizontal, DT.Space.s4)
+        .padding(.top, DT.Space.s4)
+        .padding(.bottom, DT.Space.s1)
+    }
+
+    /// 一張小卡：貼紙、名稱、拿到那天
+    private func card(_ item: Achievement) -> some View {
+        let index = book.all.firstIndex(of: item) ?? 0
+        let isNew = book.isNew(item.id)
+        return Button {
+            opened = OpenedSticker(item: item, fresh: isNew)
+        } label: {
+            VStack(spacing: DT.Space.s1) {
+                AchievementSticker(item: item, on: true, size: stickerSize)
+                    .rotationEffect(.degrees(AchievementStyle.tilts[index % AchievementStyle.tilts.count]))
+                    .padding(.bottom, DT.Space.s1)
+                Text(item.title)
+                    .dFont(DT.TypeScale.headline)
+                    .foregroundStyle(Theme.onAccent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let day = book.earnedAt[item.id] {
+                    Text("\(Self.shortDay(day)) 拿到")
+                        .dFont(DT.TypeScale.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, DT.Space.s2)
+            .padding(.top, DT.Space.s3)
+            .padding(.bottom, DT.Space.s3)
+            .frame(width: cardWidth)
+            .background(RoundedRectangle(cornerRadius: DT.Radius.lg).fill(Theme.onAccent.opacity(AchievementStyle.entryTile)))
+            .overlay(alignment: .topTrailing) {
+                if isNew { newTag }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: DT.Radius.lg))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(item.title)，\(item.detail)" + (isNew ? "，新拿到的" : ""))
+        .accessibilityHint("點兩下看大張的貼紙")
+    }
+
+    /// 「12/10」：成就頁那邊寫完整日期，這裡卡片窄，只寫月和日
+    private static func shortDay(_ day: Date) -> String {
+        let parts = Calendar.current.dateComponents([.month, .day], from: day)
+        guard let month = parts.month, let date = parts.day else { return "" }
+        return "\(month)/\(date)"
+    }
+
+    /// 還沒點開看過的那個「新」。成就頁的「新」是主色底，放在主色的卡上會看不見，這裡反過來
+    private var newTag: some View {
+        Text("新")
+            .dFont(DT.TypeScale.caption)
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, DT.Space.s2)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Theme.onAccent))
+            .padding(DT.Space.s2)
+            .accessibilityHidden(true)
+    }
+
+    private var seeAllRow: some View {
+        Button(action: openAll) {
+            HStack(spacing: DT.Space.s3) {
+                Image(systemName: "rosette")
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: DT.Space.s6)
+                    .accessibilityHidden(true)
+                Text("所有成就")
+                    .dFont(DT.TypeScale.body)
+                    .foregroundStyle(Theme.onAccent)
+                Spacer(minLength: DT.Space.s2)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, DT.Space.s4)
+            .frame(minHeight: DT.Size.row)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
 struct OpenedSticker: Identifiable {
     let item: Achievement
     /// 打開前是不是新拿到、還沒看過的
