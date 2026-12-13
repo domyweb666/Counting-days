@@ -10,22 +10,28 @@ enum SheetKind: Identifiable {
     /// - 分開放在畫面的狀態裡的話，彈出畫面有機會拿到上一次的值（還沒查到的空值）。
     /// `seed` 有值就用蒜日子自己的表單；沒有就把 `found` 交給系統的編輯畫面；兩個都沒有才是找不到。
     case edit(CalEvent, found: EKEvent?, seed: EventStore.EditSeed?)
+    /// 點行程先升起的詳情卡，右上「編輯」才換成上面那張表單。`found` 一樣在打開的那一刻帶著走。
+    case detail(CalEvent, found: EKEvent?)
     case settings
     case search
     case monthPicker
-    /// 全部的倒數日，從月曆上面那一列的「還有 N 個」點進來
+    /// 全部的倒數日，從月曆上面那一列的「全部」點進來
     case countdowns
     case fullVersion(FullVersionReason)
+    /// 月曆空狀態那張卡的「管理行事曆」
+    case manageCalendars
 
     var id: String {
         switch self {
         case .newEvent(let d): return "new\(d.timeIntervalSinceReferenceDate)"
         case .edit(let e, _, _): return "edit" + e.id
+        case .detail(let e, _): return "detail" + e.id
         case .settings: return "settings"
         case .search: return "search"
         case .monthPicker: return "month"
         case .countdowns: return "countdowns"
         case .fullVersion(let reason): return "full" + reason.rawValue
+        case .manageCalendars: return "manageCalendars"
         }
     }
 }
@@ -50,12 +56,7 @@ struct CalendarScreen: View {
     private var actions: CalendarActions {
         CalendarActions(
             open: { event in
-                let seed = app.store.editSeed(
-                    for: event,
-                    ownCategoryID: app.settings.value.eventCategory[event.seriesID],
-                    calendar: vm.calendar
-                )
-                sheet = .edit(event, found: seed?.event ?? app.store.ekEvent(for: event), seed: seed)
+                sheet = .detail(event, found: app.store.ekEvent(for: event))
             },
             add: { sheet = .newEvent($0) },
             shortName: { event in
@@ -69,8 +70,19 @@ struct CalendarScreen: View {
                 let draft = app.store.editSeed(for: event, ownCategoryID: nil, calendar: vm.calendar)?.draft
                     ?? NewEventRules.draft(editing: event, calendar: vm.calendar)
                 sharing = ShareText(text: ShareMessage.text(draft, calendar: vm.calendar))
-            }
+            },
+            edit: { edit($0) }
         )
+    }
+
+    /// 詳情卡的「編輯」：換成編輯行程的表單（唯讀、起訖顛倒的照舊開 iPhone 內建的畫面）
+    private func edit(_ event: CalEvent) {
+        let seed = app.store.editSeed(
+            for: event,
+            ownCategoryID: app.settings.value.eventCategory[event.seriesID],
+            calendar: vm.calendar
+        )
+        sheet = .edit(event, found: seed?.event ?? app.store.ekEvent(for: event), seed: seed)
     }
 
     struct ShareText: Identifiable {
@@ -113,7 +125,16 @@ struct CalendarScreen: View {
                 // 捲到底時多留一段，最後一列才不會被右下角的新增鈕蓋住
                 .contentMargins(.bottom, fabSize + DT.Space.s4, for: .scrollContent)
         }
-        .overlay(alignment: .bottomTrailing) { addButton }
+        .overlay(alignment: .bottomTrailing) {
+            // 點開一天時收起來：面板裡已經有「新增行程」，畫面上只留一個新增入口
+            ZStack {
+                if !isDayPanelOpen {
+                    addButton
+                        .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                }
+            }
+            .animation(Theme.Motion.change, value: isDayPanelOpen)
+        }
         .padding(.horizontal, Theme.Grid.margin)
         .padding(.top, DT.Space.s2)
         .background(Theme.bg.ignoresSafeArea())
@@ -122,8 +143,10 @@ struct CalendarScreen: View {
         // 側邊欄打開時，後面的月曆不讓 VoiceOver 唸
         .accessibilityHidden(showSideMenu)
         .overlay { sideMenu }
+        .overlay(alignment: .top) { AchievementBanner() }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .onAppear {
+            app.noteOpened()
             vm.autoDetectHolidaysIfNeeded()
             vm.rebuild()
             app.weather.refreshIfNeeded(settings: app.settings.value)
@@ -132,6 +155,8 @@ struct CalendarScreen: View {
         .onChange(of: app.store.changeToken) { vm.rebuild() }
         .onChange(of: app.settings.value) {
             vm.rebuild()
+            // 存了行程、加了倒數日、改了設定：看看有沒有新拿到的成就
+            app.achievements.sync(app.settings.value)
             // 在設定裡開了天氣或換了縣市，這裡就去抓
             app.weather.refreshIfNeeded(settings: app.settings.value)
         }
@@ -143,6 +168,7 @@ struct CalendarScreen: View {
         .onChange(of: app.purchase.isUnlocked) { vm.rebuild() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                app.noteOpened()
                 vm.forgetFetchedEvents()
                 vm.rebuild()
                 app.weather.refreshIfNeeded(settings: app.settings.value)
@@ -154,7 +180,8 @@ struct CalendarScreen: View {
         .sheet(item: $sharing) { item in
             ActivityView(items: [item.text])
         }
-        .sheet(item: $sheet) { kind in
+        // 從長按選單碰到倒數日上限、沒買就關掉完整版頁：忘掉那一筆，之後在別處買才不會被自動加進去
+        .sheet(item: $sheet, onDismiss: { app.settings.countdownAfterPurchase = nil }) { kind in
             sheetView(kind)
         }
         .alert("格子裡顯示的短名", isPresented: $showShortName) {
@@ -177,7 +204,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit, .none:
             break
-        case .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = nil
         }
     }
@@ -191,7 +218,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .none, .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .newEvent(vm.today)
         }
     }
@@ -204,7 +231,7 @@ struct CalendarScreen: View {
         switch sheet {
         case .newEvent, .edit:
             return
-        case .none, .settings, .search, .monthPicker, .countdowns, .fullVersion:
+        case .none, .detail, .settings, .search, .monthPicker, .countdowns, .fullVersion, .manageCalendars:
             sheet = .fullVersion(.widget)
         }
     }
@@ -248,16 +275,29 @@ struct CalendarScreen: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("\(vm.titleYearText) 年 \(vm.titleMonthText)，點一下選擇年月")
-            // 跑到別的月份時才出現。右邊的「今天」做的是同一件事，這顆放在標題旁邊比較順手。
-            if !vm.isShowingThisMonth {
-                CircleIconButton(systemName: "arrow.uturn.backward", label: "回到今天") { vm.goToday() }
-                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-            }
             Spacer(minLength: 0)
-            PillTextButton(title: "今天") { vm.goToday() }
+            todayButton
         }
-        .animation(Theme.Motion.change, value: vm.isShowingThisMonth)
         .padding(.horizontal, inset)
+    }
+
+    /// 回到今天，只留這一顆（2026-12-10 使用者決定，第 82 片）。箭頭指向今天在哪：月曆上下、時間軸左右。
+    /// 今天在畫面上時藏起來，但位置留著，標題列其他東西才不會跳。
+    private var todayButton: some View {
+        let place = vm.todayPlace
+        let axis: TodayOnScreen.Axis = app.settings.value.view == .month ? .vertical : .horizontal
+        let isHidden = place == .shown
+        return PillTextButton(title: TodayOnScreen.buttonTitle(place, axis: axis)) { vm.goToday() }
+            .accessibilityLabel(TodayOnScreen.accessibilityLabel(place, axis: axis))
+            .opacity(isHidden ? 0 : 1)
+            .allowsHitTesting(!isHidden)
+            .accessibilityHidden(isHidden)
+            .animation(Theme.Motion.change, value: isHidden)
+    }
+
+    /// 點了一天、面板正打開著。只有「月」有面板；換到別的檢視時被選的那天還記著，不算。
+    private var isDayPanelOpen: Bool {
+        app.settings.value.view == .month && vm.selected != nil
     }
 
     /// 右下角的新增鈕，浮在內容上面
@@ -466,7 +506,7 @@ struct CalendarScreen: View {
             .accessibilityHidden(true)
     }
 
-    /// 月曆上面那一列倒數日：由近到遠，放得下幾個放幾個，放不完的收成最後一顆「還有 N 個」，點了看全部。
+    /// 月曆上面那一列倒數日：由近到遠，放得下幾個放幾個，放不完的收成最後一顆「全部」，點了看全部。
     /// 這一列固定一列高，倒數日再多也不會把月曆往下擠。
     private var countdownStrip: some View {
         let items = vm.countdowns
@@ -492,7 +532,7 @@ struct CalendarScreen: View {
                     sheet = .countdowns
                 } label: {
                     HStack(spacing: DT.Space.s1) {
-                        Text("還有 \(rest) 個")
+                        Text("全部")
                             .dFont(DT.TypeScale.callout)
                             .lineLimit(1)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
@@ -500,11 +540,12 @@ struct CalendarScreen: View {
                     .foregroundStyle(Theme.strong)
                     .padding(.horizontal, DT.Space.s4)
                     .frame(minHeight: DT.Size.touch)
-                    .background(Capsule().fill(Theme.soft))
+                    // 按鈕收成四種的第 2 種「膠囊中性鈕」：淡綠底只留給選中的狀態和設定的下拉膠囊（第 80 片）
+                    .background(Capsule().fill(Theme.card))
                     .fixedSize()
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel("還有 \(rest) 個倒數日，看全部")
+                .accessibilityLabel("全部倒數日")
             }
         }
     }
@@ -562,7 +603,17 @@ struct CalendarScreen: View {
             ScrollView {
                 LazyVStack(spacing: DT.Space.s2) {
                     ForEach(vm.weeks) { week in
-                        WeekBlock(vm: vm, week: week, mode: mode, actions: actions)
+                        WeekBlock(vm: vm, week: week, mode: mode, actions: actions) { sheet = .manageCalendars }
+                            // 最上面那週由 scrollPosition 記；最下面看得到哪週，每一週自己回報露出來了沒（露一點點也算）。
+                            // 只有「看不看得到」變了才回報，捲動時不會每一格都叫。
+                            .onGeometryChange(for: Bool.self) { proxy in
+                                guard let viewport = proxy.bounds(of: .scrollView) else { return false }
+                                return viewport.maxY > 0 && viewport.minY < proxy.size.height
+                            } action: { isShown in
+                                vm.weekVisibilityChanged(week.id, isShown: isShown)
+                            }
+                            // 跳得遠時這週直接被拿掉，不一定先回報捲出去了
+                            .onDisappear { vm.weekVisibilityChanged(week.id, isShown: false) }
                     }
                 }
                 .scrollTargetLayout()
@@ -605,6 +656,8 @@ struct CalendarScreen: View {
             } else {
                 MissingEventView { sheet = nil }
             }
+        case .detail(let event, let found):
+            EventDetailCard(vm: vm, event: event, found: found) { edit(event) }
         case .settings:
             SettingsScreen()
         case .search:
@@ -620,6 +673,8 @@ struct CalendarScreen: View {
             }
         case .fullVersion(let reason):
             FullVersionSheet(reason: reason)
+        case .manageCalendars:
+            ManageCalendarsScreen()
         }
     }
 }
@@ -689,6 +744,8 @@ struct WeekBlock: View {
     let week: WeekModel
     let mode: DisplayMode
     let actions: CalendarActions
+    /// 空狀態那張卡的「管理行事曆」：打開設定裡那一頁
+    let manageCalendars: () -> Void
 
     /// 當天面板的代號，捲過去時用。照週不照天：同一週換點別天，面板是同一塊，只換內容。
     static func panelID(week: Date) -> String { "panel\(week.timeIntervalSinceReferenceDate)" }
@@ -706,7 +763,31 @@ struct WeekBlock: View {
                 DayPanel(vm: vm, day: day, actions: actions)
                     .id(Self.panelID(week: week.id))
             }
+            // 放在今天那週裡面，不另外當一列：捲動位置照週記，多一列會被當成一週
+            if week.days.contains(where: \.isToday), EmptyCalendar.shows(in: vm.weeks) {
+                emptyCard
+            }
         }
+    }
+
+    /// 讀得到的範圍裡一筆行程都沒有：先講行程從哪幾本行事曆來，再給兩條路。日期格照畫，卡片插在中間不蓋住。
+    private var emptyCard: some View {
+        let count = vm.shownCalendars.count
+        return VStack(spacing: 0) {
+            EmptyStateView(
+                systemImage: "calendar",
+                title: count == 0 ? "還沒有加入任何行事曆" : "這 \(count) 本行事曆裡還沒有任何行程"
+            )
+            HStack(spacing: DT.Space.s2) {
+                WideButton(title: "新增行程", kind: .secondary, systemImage: "plus") {
+                    actions.add(vm.focusDate)
+                }
+                WideButton(title: "管理行事曆", kind: .secondary, action: manageCalendars)
+            }
+        }
+        .padding(.horizontal, DT.Space.s4)
+        .padding(.bottom, DT.Space.s4)
+        .background(RoundedRectangle(cornerRadius: DT.Radius.xl).fill(Theme.card))
     }
 }
 
@@ -715,12 +796,17 @@ struct MissingEventView: View {
 
     var body: some View {
         VStack(spacing: DT.Space.s4) {
+            // 「關掉這一頁」全 app 統一右上白膠囊「完成」（2026-12-09 使用者決定）
+            HStack {
+                Spacer()
+                PillTextButton(title: "完成", action: close)
+            }
             EmptyStateView(
                 systemImage: "calendar.badge.exclamationmark",
                 title: "找不到這個行程",
                 message: "它可能剛被刪除，或是移到別的行事曆了。"
             )
-            WideButton(title: "關閉", kind: .secondary, action: close)
+            Spacer(minLength: 0)
         }
         .padding(DT.Size.screenMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

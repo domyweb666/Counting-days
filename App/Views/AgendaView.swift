@@ -118,14 +118,16 @@ struct AgendaDayRow: View {
     @ViewBuilder
     private func rowView(_ row: DetailRow) -> some View {
         if case .band(let n, let total) = row.kind {
+            let category = vm.color(row.categoryID)
             Text("\(row.title) · 第 \(n) 天，共 \(total) 天")
+                .strikethrough(row.isDone)
                 .dFont(DT.TypeScale.callout)
-                .foregroundStyle(vm.onColor(row.categoryID))
+                .foregroundStyle(row.isDone ? category : vm.onColor(row.categoryID))
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, DT.Space.s3)
                 .padding(.vertical, DT.Space.s2)
                 .frame(maxWidth: .infinity, minHeight: DT.Size.touch, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(vm.color(row.categoryID)))
+                .background(RoundedRectangle(cornerRadius: DT.Radius.md).fill(row.isDone ? category.opacity(Theme.doneTint) : category))
                 .padding(.horizontal, -DT.Space.s2)
                 .padding(.vertical, DT.Space.s2)
                 .contentShape(Rectangle())
@@ -142,11 +144,13 @@ struct AgendaDayRow: View {
                 .frame(minWidth: DT.Size.touch, alignment: .leading)
                 RoundedRectangle(cornerRadius: 3)
                     .fill(vm.color(row.categoryID))
+                    .opacity(row.isDone ? 0.4 : 1)
                     .frame(width: Theme.Grid.square, height: Theme.Grid.square)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
+                        .strikethrough(row.isDone)
                         .dFont(DT.TypeScale.body)
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(row.isDone ? Theme.sub : Theme.ink)
                         .multilineTextAlignment(.leading)
                     if row.event.hasLocation, let location = row.event.location {
                         Text(location)

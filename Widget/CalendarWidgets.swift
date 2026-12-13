@@ -311,6 +311,8 @@ struct CountdownView: View {
         var footer = "\(entry.calendar.component(.month, from: next.date))月\(entry.calendar.component(.day, from: next.date))日 "
             + weekday(next.date, entry.calendar)
         if next.totalDays > 1 { footer += "，共 \(next.totalDays) 天" }
+        // 今天、明天直接寫字；其他日子大字的數字加「天後」，跟蒜日子裡的「10 天後」同一句
+        let inWords = next.days <= 1
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DT.Space.s1) {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -325,10 +327,10 @@ struct CountdownView: View {
             }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: DT.Space.s1) {
-                Text(next.days == 0 ? "今天" : String(next.days))
-                    .sFont(next.days == 0 ? numberSize / 2 : numberSize, .bold)
+                Text(inWords ? EventText.daysAway(next.days) : String(next.days))
+                    .sFont(inWords ? numberSize / 2 : numberSize, .bold)
                     .foregroundStyle(color)
-                if next.days > 0 {
+                if !inWords {
                     Text("天後")
                         .dFont(DT.TypeScale.headline)
                         .foregroundStyle(Theme.ink)

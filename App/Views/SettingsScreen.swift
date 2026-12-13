@@ -14,6 +14,7 @@ struct SettingsScreen: View {
     @State private var showTimeZones = false
     @State private var showFullVersion = false
     @State private var showFamily = false
+    @State private var showAchievements = false
     @State private var showMail = false
     /// 上方跳一下的提示（例：已複製版本資訊）
     @State private var toast: String?
@@ -24,52 +25,77 @@ struct SettingsScreen: View {
     private let toastSeconds: Double = 2
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DT.Space.s6) {
+        // 設定本身是一張彈出頁。裡面每個「›」往右推進，子頁左上是系統的返回「‹ 設定」、左緣往右滑也回得去，
+        // 不再一層一層疊彈出頁（審查第 3 條，2026-12-09 使用者決定）
+        NavigationStack {
+            VStack(spacing: 0) {
+                // 「完成」不跟著捲：捲到哪裡都在右上角。
+                // 沒有放進系統導覽列：iOS 26 會在導覽列的按鈕外面再包一層玻璃，白膠囊就變成兩層
                 HStack {
                     Spacer()
                     PillTextButton(title: "完成") { dismiss() }
                 }
-                Text("設定")
-                    .dFont(DT.TypeScale.largeTitle)
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                if let message = settings.errorMessage {
-                    Text(message).dFont(DT.TypeScale.footnote).foregroundStyle(Theme.destructive)
+                .padding(.horizontal, DT.Size.screenMargin)
+                .padding(.top, DT.Space.s4)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DT.Space.s6) {
+                        Text("設定")
+                            .dFont(DT.TypeScale.largeTitle)
+                            .foregroundStyle(Theme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        if let message = settings.errorMessage {
+                            Text(message).dFont(DT.TypeScale.footnote).foregroundStyle(Theme.destructive)
+                        }
+                        // 成就卡放最上面，跟豆鍵、茄記一樣（2026-12-13 多米）。原本收在「一般」裡的那一列拿掉
+                        AchievementsEntry { showAchievements = true }
+                            .sheet(isPresented: $showAchievements) {
+                                AchievementsScreen()
+                            }
+                        // 順序照《蔬菜家族 App 共用基本元素規格》：蒜日子自己的 → 一般 → 購買 → 支援 → 關於 → 頁尾
+                        displaySection
+                        weatherSection
+                        calendarSection
+                        countdownSection
+                        generalSection
+                        purchaseSection
+                        supportSection
+                        aboutSection
+                        VeggieFooter(show: show)
+                    }
+                    .padding(.horizontal, DT.Size.screenMargin)
+                    .padding(.top, DT.Space.s6)
+                    .padding(.bottom, DT.Space.s8)
                 }
-                // 順序照《蔬菜家族 App 共用基本元素規格》：蒜日子自己的 → 一般 → 購買 → 支援 → 關於 → 頁尾
-                displaySection
-                weatherSection
-                calendarSection
-                countdownSection
-                generalSection
-                purchaseSection
-                supportSection
-                aboutSection
-                VeggieFooter(show: show)
             }
-            .padding(.horizontal, DT.Size.screenMargin)
-            .padding(.top, DT.Space.s4)
-            .padding(.bottom, DT.Space.s8)
+            .background(Theme.bg.ignoresSafeArea())
+            // 這一頁的標題是上面那行大字，系統導覽列收起來；這個字給子頁的返回鈕用
+            .navigationTitle("設定")
+            .toolbar(.hidden, for: .navigationBar)
+            // 往右推的頁都掛在這裡，不掛在捲動區裡的各列上
+            .navigationDestination(isPresented: $showThemes) { ThemeSettingsScreen() }
+            .navigationDestination(isPresented: $showModes) { DisplayModeSettingsScreen() }
+            .navigationDestination(isPresented: $showManageCalendars) { ManageCalendarsScreen(showsDone: false) }
+            .navigationDestination(isPresented: $showCategories) { CategorySettingsScreen() }
+            .navigationDestination(isPresented: $showTimeZones) { TimeZoneSettingsScreen() }
+            .navigationDestination(isPresented: $showFullVersion) { FullVersionSheet(reason: .settings, showsDone: false) }
+            .navigationDestination(isPresented: $showFamily) { VeggieFamilyView() }
+            .overlay(alignment: .top) {
+                if let toast {
+                    Text(toast)
+                        .dFont(DT.TypeScale.callout)
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, DT.Space.s4)
+                        .padding(.vertical, DT.Space.s2)
+                        .background(Capsule().fill(Theme.card))
+                        .domyShadow(DT.Elevation.level1)
+                        .padding(.top, DT.Space.s2)
+                        .transition(.opacity)
+                }
+            }
         }
-        .background(Theme.bg.ignoresSafeArea())
+        // 放在外面，子頁導覽列上的返回鈕也是主色
         .tint(Theme.accent)
-        .sheet(isPresented: $showCategories) {
-            CategorySettingsScreen()
-        }
-        .overlay(alignment: .top) {
-            if let toast {
-                Text(toast)
-                    .dFont(DT.TypeScale.callout)
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, DT.Space.s4)
-                    .padding(.vertical, DT.Space.s2)
-                    .background(Capsule().fill(Theme.card))
-                    .domyShadow(DT.Elevation.level1)
-                    .padding(.top, DT.Space.s2)
-                    .transition(.opacity)
-            }
-        }
+        .overlay(alignment: .top) { AchievementBanner() }
     }
 
     /// 上方跳一下提示，過一會兒自己收起來
@@ -98,9 +124,6 @@ struct SettingsScreen: View {
                 VeggieRow(icon: "paintpalette", title: "主題", value: Theme.current.name, accessory: .push)
             }
             .buttonStyle(PressStyle())
-            .sheet(isPresented: $showThemes) {
-                ThemeSettingsScreen()
-            }
             Hairline()
             // 有兩種樣式要完整版，可以先試看，所以跟主題一樣收在第二頁
             Button {
@@ -109,9 +132,6 @@ struct SettingsScreen: View {
                 VeggieRow(icon: "calendar", title: "月曆樣式", value: settings.effectiveMode.label, accessory: .push)
             }
             .buttonStyle(PressStyle())
-            .sheet(isPresented: $showModes) {
-                DisplayModeSettingsScreen()
-            }
             Hairline()
             SettingsRow(label: "一週從哪天開始", icon: "arrow.left.arrow.right") {
                 Menu {
@@ -156,7 +176,8 @@ struct SettingsScreen: View {
                     }
                 }
             } label: {
-                VeggieRow(icon: "circle.lefthalf.filled", title: VeggieText.appearance, value: appearance.title, accessory: .push)
+                // 系統選單，就地打開，不是下一頁，所以不畫「›」
+                VeggieRow(icon: "circle.lefthalf.filled", title: VeggieText.appearance, value: appearance.title)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(VeggieText.appearance)：\(appearance.title)")
@@ -176,9 +197,6 @@ struct SettingsScreen: View {
             .disabled(usesDevice)
             .opacity(usesDevice ? 0.5 : 1)
             .accessibilityLabel("時區：\(zoneName)")
-        }
-        .sheet(isPresented: $showTimeZones) {
-            TimeZoneSettingsScreen()
         }
         .onChange(of: appearance) { _, chosen in
             chosen.apply()
@@ -295,9 +313,6 @@ struct SettingsScreen: View {
             }
             .buttonStyle(PressStyle())
         }
-        .sheet(isPresented: $showManageCalendars) {
-            ManageCalendarsScreen()
-        }
     }
 
     // MARK: 倒數日
@@ -367,9 +382,6 @@ struct SettingsScreen: View {
                     .padding(.horizontal, DT.Space.s4)
             }
         }
-        .sheet(isPresented: $showFullVersion) {
-            FullVersionSheet(reason: .settings)
-        }
     }
 
     // MARK: 支援
@@ -427,9 +439,6 @@ struct SettingsScreen: View {
                     VeggieRow(icon: "leaf", title: VeggieText.family, accessory: .push)
                 }
                 .buttonStyle(PressStyle())
-                .sheet(isPresented: $showFamily) {
-                    VeggieFamilyView()
-                }
             }
             if let url = config.privacyURL {
                 if !VeggieApp.others.isEmpty { Hairline() }
@@ -445,7 +454,6 @@ struct SettingsScreen: View {
 /// 設定的第二頁：類別的名稱、顏色、優先
 struct CategorySettingsScreen: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
 
     @State private var showFullVersion = false
 
@@ -454,10 +462,6 @@ struct CategorySettingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DT.Space.s6) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
-                }
                 Text("類別與顏色")
                     .dFont(DT.TypeScale.largeTitle)
                     .foregroundStyle(Theme.ink)
@@ -473,8 +477,9 @@ struct CategorySettingsScreen: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .tint(Theme.accent)
-        .sheet(isPresented: $showFullVersion) {
-            FullVersionSheet(reason: .categoryColor)
+        // 碰到鎖頭也往右推，返回回到這一頁；不再疊一張彈出頁
+        .navigationDestination(isPresented: $showFullVersion) {
+            FullVersionSheet(reason: .categoryColor, showsDone: false)
         }
     }
 
@@ -519,7 +524,6 @@ struct CategorySettingsScreen: View {
 /// 設定的第二頁：選主題。點一款就換，整個 app 立刻跟著變。
 struct ThemeSettingsScreen: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
 
     private var settings: SettingsStore { app.settings }
     private var purchase: PurchaseStore { app.purchase }
@@ -537,10 +541,6 @@ struct ThemeSettingsScreen: View {
         VStack(spacing: 0) {
             // 這一段不跟著捲：點列表最下面那幾款時，也要看得到預覽換色
             VStack(alignment: .leading, spacing: DT.Space.s4) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
-                }
                 Text("主題")
                     .dFont(DT.TypeScale.largeTitle)
                     .foregroundStyle(Theme.ink)
@@ -556,8 +556,10 @@ struct ThemeSettingsScreen: View {
         .tint(Theme.accent)
         .onAppear { previewWeek = app.vm.themePreviewWeek() }
         .task { await purchase.loadProduct() }
-        // 試看只在這一頁有效，離開就換回去
-        .onDisappear { settings.endThemePreview() }
+        // 試看只在這一頁有效，離開（按返回、左緣滑回、關掉整個設定）就換回去
+        .onDisappear {
+            endPreviewUnlessBuying(purchase) { settings.endThemePreview() }
+        }
     }
 
     /// 一週的月曆，套著現在這款主題（試看中就是試看那款）。只是樣子，點不到。
@@ -630,38 +632,34 @@ struct ThemeSettingsScreen: View {
     }
 }
 
-/// 設定的第二頁：選月曆樣式。上面一塊範例月曆照選的樣式畫；付費的兩種可以先試看，離開這一頁就換回去。
+/// 設定的第二頁：選月曆樣式。上面一塊範例月曆照選的樣式畫一整個月（五週）；下面四種樣式橫排成一列。
+/// 付費的兩種可以先試看，離開這一頁就換回去。
 struct DisplayModeSettingsScreen: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 預覽用的那一週，進這一頁時算一次
-    @State private var previewWeek: WeekModel?
+    /// 預覽用的五週，進這一頁時算一次
+    @State private var previewWeeks: [WeekModel] = []
+    /// 每種樣式的範例月曆照原尺寸排起來有多高，用來算要縮多少才整個月放得進預覽框
+    @State private var naturalHeights: [DisplayMode: CGFloat] = [:]
 
     private var settings: SettingsStore { app.settings }
     private var purchase: PurchaseStore { app.purchase }
     private var current: DisplayMode { settings.effectiveMode }
 
+    /// 預覽框佔這一頁看得到的高度的比例。2026-12-13 多米：選項改橫的，上面才放得下一整個月
+    private let previewShare: CGFloat = 0.58
+
     var body: some View {
-        // 這頁很短，整頁一起捲就好
+        // 買過的人這頁一屏放得下；沒買的下面多一塊購買說明，整頁一起捲
         ScrollView {
             VStack(alignment: .leading, spacing: DT.Space.s4) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
-                }
                 Text("月曆樣式")
                     .dFont(DT.TypeScale.largeTitle)
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
-                if let previewWeek { preview(previewWeek) }
-                SectionCard {
-                    ForEach(Array(DisplayMode.allCases.enumerated()), id: \.element) { index, mode in
-                        if index > 0 { Hairline() }
-                        row(mode)
-                    }
-                }
-                .padding(.top, DT.Space.s2)
+                if !previewWeeks.isEmpty { preview(previewWeeks) }
+                modePicker
                 // 已經買了就不用再看購買說明
                 if !purchase.isUnlocked {
                     FullVersionOffer {
@@ -681,10 +679,12 @@ struct DisplayModeSettingsScreen: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .tint(Theme.accent)
-        .onAppear { previewWeek = app.vm.themePreviewWeek() }
+        .onAppear { previewWeeks = app.vm.modePreviewMonth() }
         .task { await purchase.loadProduct() }
-        // 試看只在這一頁有效，離開就換回去
-        .onDisappear { settings.endModePreview() }
+        // 試看只在這一頁有效，離開（按返回、左緣滑回、關掉整個設定）就換回去
+        .onDisappear {
+            endPreviewUnlessBuying(purchase) { settings.endModePreview() }
+        }
     }
 
     /// 每種樣式一句說明
@@ -704,76 +704,97 @@ struct DisplayModeSettingsScreen: View {
         }
     }
 
-    private func row(_ mode: DisplayMode) -> some View {
+    /// 四種樣式橫排一列，下面一行寫選中那一種的說明。
+    /// 字放到很大時一列只放兩格，其他的往左滑。
+    private var modePicker: some View {
+        VStack(alignment: .leading, spacing: DT.Space.s2) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DT.Space.s2) {
+                    ForEach(DisplayMode.allCases, id: \.self) { mode in
+                        tile(mode)
+                            .containerRelativeFrame(
+                                .horizontal,
+                                count: typeSize.isAccessibilitySize ? 2 : DisplayMode.allCases.count,
+                                spacing: DT.Space.s2
+                            )
+                    }
+                }
+            }
+            .scrollClipDisabled()
+            Text(caption(for: current))
+                .dFont(DT.TypeScale.footnote)
+                .foregroundStyle(Theme.sub)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(nil, value: current)
+                .accessibilityHidden(true)
+        }
+        .padding(.top, DT.Space.s1)
+    }
+
+    /// 一格樣式：名字，下面是狀態（選中打勾、沒買的鎖頭、試看中）。選中的那格描主色的邊。
+    private func tile(_ mode: DisplayMode) -> some View {
         let isSelected = mode == current
         let isLocked = !FullVersionAccess.canApply(mode, isUnlocked: purchase.isUnlocked)
+        let shape = RoundedRectangle(cornerRadius: DT.Radius.lg)
         return Button {
             pick(mode)
         } label: {
-            HStack(spacing: DT.Space.s3) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.label)
-                        .dFont(DT.TypeScale.headline)
-                        .foregroundStyle(Theme.ink)
-                    Text(caption(for: mode))
-                        .dFont(DT.TypeScale.footnote)
-                        .foregroundStyle(Theme.sub)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if isLocked && isSelected {
-                    Text("試看中")
-                        .dFont(DT.TypeScale.footnote)
-                        .foregroundStyle(Theme.strong)
-                } else if isLocked {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.sub)
-                        .frame(width: 20)
-                } else {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 20)
-                        .opacity(isSelected ? 1 : 0)
-                }
+            VStack(spacing: DT.Space.s1) {
+                Text(mode.label)
+                    .dFont(DT.TypeScale.headline)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                tileStatus(isSelected: isSelected, isLocked: isLocked)
+                    .frame(height: 18)
             }
-            .padding(.vertical, DT.Space.s2)
-            .frame(minHeight: DT.Size.row)
-            .contentShape(Rectangle())
+            .padding(.horizontal, DT.Space.s1)
+            .padding(.vertical, DT.Space.s3)
+            .frame(maxWidth: .infinity, minHeight: DT.Size.row)
+            .background(shape.fill(Theme.card))
+            .overlay(shape.strokeBorder(isSelected ? Theme.accent : Theme.separator,
+                                        lineWidth: isSelected ? 2 : DT.Size.hairline))
+            .contentShape(shape)
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(mode.label)，\(caption(for: mode))\(isLocked ? "，未解鎖" : "")\(isLocked && isSelected ? "，試看中" : "")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 一週的範例月曆，照現在選的（或試看中的）樣式畫。只是樣子，點不到。
-    /// 四種樣式不一樣高，照現在這一種的高度排的話，換一次下面的四列就整塊跳一次。
-    /// 所以留固定的高度：清單以外三種裡最高的那一種。清單比它高，超過的地方往下淡掉。
-    private func preview(_ week: WeekModel) -> some View {
+    @ViewBuilder
+    private func tileStatus(isSelected: Bool, isLocked: Bool) -> some View {
+        if isLocked && isSelected {
+            Text("試看中")
+                .dFont(DT.TypeScale.caption)
+                .foregroundStyle(Theme.strong)
+        } else if isLocked {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.sub)
+        } else {
+            Image(systemName: "checkmark")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Theme.accent)
+                .opacity(isSelected ? 1 : 0)
+        }
+    }
+
+    /// 五週的範例月曆，照現在選的（或試看中的）樣式畫。只是樣子，點不到。
+    /// 預覽框固定高度（這一頁看得到的高度的一部分），換樣式時下面那一列才不會跳。
+    /// 每種樣式先照原尺寸排一次量高度，放不進框就整塊等比例縮小，一整個月都看得到。
+    private func preview(_ weeks: [WeekModel]) -> some View {
         VStack(alignment: .trailing, spacing: DT.Space.s1) {
-            ZStack(alignment: .top) {
-                ForEach(DisplayMode.allCases.filter { $0 != .list }, id: \.self) { mode in
-                    modeSample(mode, week: week)
-                        .opacity(mode == current ? 1 : 0)
+            GeometryReader { box in
+                ZStack(alignment: .top) {
+                    ForEach(DisplayMode.allCases, id: \.self) { mode in
+                        fitted(mode, weeks: weeks, box: box.size)
+                            .opacity(mode == current ? 1 : 0)
+                    }
                 }
+                .frame(width: box.size.width, height: box.size.height, alignment: .top)
             }
-            .frame(maxWidth: .infinity, alignment: .top)
-            .overlay {
-                Color.clear
-                    .overlay(alignment: .top) {
-                        modeSample(.list, week: week)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .clipped()
-                    .mask {
-                        VStack(spacing: 0) {
-                            Rectangle()
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: DT.Space.s8)
-                        }
-                    }
-                    .opacity(current == .list ? 1 : 0)
-            }
+            .containerRelativeFrame(.vertical) { length, _ in length * previewShare }
+            .clipped()
             // 位置都不動，只有舊的淡出、新的淡入
             .animation(Theme.Motion.change, value: current)
             Text("範例行程")
@@ -783,27 +804,52 @@ struct DisplayModeSettingsScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("月曆樣式預覽：用範例行程畫的一週，會跟著你點的樣式換")
+        .accessibilityLabel("月曆樣式預覽：用範例行程畫的五週月曆，會跟著你點的樣式換")
     }
 
-    /// 某一種樣式的範例月曆
+    /// 一種樣式的整月範例縮到放得進預覽框。
+    /// 縮小時先把寬度放大同樣的倍數再排，縮完剛好是框的寬，不會變成中間一條窄窄的。
+    /// 量高度用另一份照框寬排的、看不到的，這樣量到的數字不會因為縮放又變，不會來回跳。
+    private func fitted(_ mode: DisplayMode, weeks: [WeekModel], box: CGSize) -> some View {
+        let natural = naturalHeights[mode] ?? 0
+        let scale = natural > box.height && natural > 0 ? box.height / natural : 1
+        return modeSample(mode, weeks: weeks)
+            .frame(width: box.width / scale)
+            .fixedSize(horizontal: false, vertical: true)
+            .scaleEffect(scale, anchor: .top)
+            .frame(width: box.width, height: box.height, alignment: .top)
+            .background(alignment: .top) {
+                modeSample(mode, weeks: weeks)
+                    .frame(width: box.width)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                    .background {
+                        GeometryReader { measured in
+                            Color.clear
+                                .onAppear { naturalHeights[mode] = measured.size.height }
+                                .onChange(of: measured.size.height) { _, height in naturalHeights[mode] = height }
+                        }
+                    }
+            }
+    }
+
+    /// 某一種樣式的範例月曆：上面星期幾，下面五週
     @ViewBuilder
-    private func modeSample(_ mode: DisplayMode, week: WeekModel) -> some View {
+    private func modeSample(_ mode: DisplayMode, weeks: [WeekModel]) -> some View {
         let noActions = CalendarActions(open: { _ in }, add: { _ in }, shortName: { _ in }, needFullVersion: { _ in })
         switch mode {
-        case .flex:
-            ExpandedWeek(vm: app.vm, week: week, showAll: true, actions: noActions)
-        case .head:
-            ExpandedWeek(vm: app.vm, week: week, showAll: false, actions: noActions)
-        case .strips:
-            StripWeek(vm: app.vm, week: week, actions: noActions)
         case .list:
-            // 清單樣式是小月曆加下面的行程卡：畫小月曆的一列，再接三張「接下來」
+            // 清單樣式是小月曆加下面的行程卡：畫五週的小月曆，再接三張「接下來」
             VStack(alignment: .leading, spacing: DT.Space.s2) {
-                HStack(spacing: 0) {
-                    ForEach(Array(week.days.enumerated()), id: \.element.id) { col, day in
-                        MiniCell(vm: app.vm, week: week, col: col, day: day)
-                            .frame(maxWidth: .infinity)
+                VStack(spacing: DT.Space.s1) {
+                    weekdayHeader(spacing: 0)
+                    ForEach(weeks) { week in
+                        HStack(spacing: 0) {
+                            ForEach(Array(week.days.enumerated()), id: \.element.id) { col, day in
+                                MiniCell(vm: app.vm, week: week, col: col, day: day)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
                     }
                 }
                 .padding(.vertical, DT.Space.s3)
@@ -813,11 +859,57 @@ struct DisplayModeSettingsScreen: View {
                     .foregroundStyle(Theme.ink)
                     .padding(.top, DT.Space.s1)
                     .padding(.horizontal, DT.Space.s1)
-                ForEach(app.vm.themePreviewUpcoming(in: week)) { card in
+                ForEach(app.vm.themePreviewUpcoming(in: weeks)) { card in
                     UpcomingCardView(vm: app.vm, card: card)
                 }
             }
+        default:
+            // 跟月曆一樣：週條每週都是條；另外兩種過去的或沒事的週收成一行
+            VStack(spacing: DT.Space.s2) {
+                weekdayHeader(spacing: Theme.Grid.gap)
+                ForEach(weeks) { week in
+                    if mode == .strips {
+                        StripWeek(vm: app.vm, week: week, actions: noActions)
+                    } else if week.isCollapsed {
+                        CollapsedWeek(vm: app.vm, week: week, actions: noActions)
+                    } else {
+                        ExpandedWeek(vm: app.vm, week: week, showAll: mode == .flex, actions: noActions)
+                    }
+                }
+            }
         }
+    }
+
+    private func weekdayHeader(spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            ForEach(app.vm.weekdaySymbols, id: \.self) { symbol in
+                Text(symbol).dFont(DT.TypeScale.caption).foregroundStyle(Theme.sub).frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+/// 主題頁、月曆樣式頁離開時，把試看換回原本那款。
+/// 購買進行中先不換：付款視窗跳出來時頁面可能先收到離開通知，這時換回去，付錢的人會看到畫面閃回原本那款。
+/// 等購買跑完才換：買成功時頁面上的購買鈕已經正式套用、試看也清掉了，這裡再換是空做；沒買成就照規則換回去。
+@MainActor
+private func endPreviewUnlessBuying(_ purchase: PurchaseStore, end: @escaping @MainActor () -> Void) {
+    guard purchase.isBusy else {
+        end()
+        return
+    }
+    // 多久看一次購買跑完了沒；比人眼察覺得到的延遲短就好
+    let checkEvery: Duration = .milliseconds(300)
+    Task { @MainActor in
+        while purchase.isBusy {
+            do {
+                try await Task.sleep(for: checkEvery)
+            } catch {
+                // 沒有人會取消這個工作；真的被取消就不等了，直接換回去，倒向「沒買」那一邊
+                break
+            }
+        }
+        end()
     }
 }
 
@@ -1022,10 +1114,6 @@ struct TimeZoneSettingsScreen: View {
         let currentID = app.settings.value.effectiveTimeZone(device: .current).identifier
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: DT.Space.s4) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
-                }
                 Text("時區")
                     .dFont(DT.TypeScale.largeTitle)
                     .foregroundStyle(Theme.ink)
@@ -1121,6 +1209,8 @@ struct TimeZoneSettingsScreen: View {
 struct ManageCalendarsScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    /// 從月曆單獨彈出來時右上放「完成」；從設定往右推進來時不放，離開用左上的返回
+    var showsDone = true
 
     @State private var newName = ""
     @State private var newColor = Theme.accent
@@ -1133,9 +1223,11 @@ struct ManageCalendarsScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: DT.Space.s4) {
-                HStack {
-                    Spacer()
-                    PillTextButton(title: "完成") { dismiss() }
+                if showsDone {
+                    HStack {
+                        Spacer()
+                        PillTextButton(title: "完成") { dismiss() }
+                    }
                 }
                 Text("管理行事曆")
                     .dFont(DT.TypeScale.largeTitle)

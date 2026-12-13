@@ -128,6 +128,26 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertTrue(weeks[3].isCollapsed)
     }
 
+    func testEmptyCalendarOnlyWhenNothingInRange() {
+        settings.hiddenCalendarIDs = ["X"]
+        let b = builder(today: date(2026, 11, 14))
+        func shows(_ events: [CalEvent]) -> Bool {
+            EmptyCalendar.shows(in: b.weeks(from: date(2026, 11, 1), to: date(2026, 12, 31), events: events))
+        }
+        XCTAssertTrue(shows([]))
+        // 節日、從蒜日子移除的行事曆都不算行程
+        XCTAssertTrue(shows([allDay("h", "行憲紀念日", date(2026, 12, 25), days: 1, cal: "H"),
+                             ev("x", "藏起來的", date(2026, 11, 20, 10), cal: "X")]))
+        // 一筆就不算空，就算在一個多月後
+        XCTAssertFalse(shows([ev("a", "回診", date(2026, 12, 30, 10))]))
+        XCTAssertFalse(shows([allDay("t", "去旅行", date(2026, 12, 20), days: 3)]))
+        XCTAssertFalse(shows([ev("r", "吃藥", date(2026, 11, 20, 8), daily: true)]))
+        // 過去的也算：讀得到的範圍裡有就不是空的
+        XCTAssertFalse(shows([ev("p", "領包裹", date(2026, 11, 3, 10))]))
+        // 還沒排出任何一週（沒有權限、還沒讀到）不算空
+        XCTAssertFalse(EmptyCalendar.shows(in: []))
+    }
+
     func testWeekStartsOnMonday() {
         cal.firstWeekday = 2
         let weeks = builder(today: date(2026, 11, 14)).weeks(from: date(2026, 11, 1), to: date(2026, 11, 1), events: [])
@@ -189,6 +209,94 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(lanes["c"], 2)
         // 展覽 11/18 結束，11/19 開始的可以接回第 1 條
         XCTAssertEqual(lanes["d"], 1)
+    }
+
+    // MARK: 色帶補位（第 73 片）
+
+    func testLaneFillPutsFirstEventBesideBand() {
+        // 12/6（日）到 12/8 去韓國；12/9 有三件。12/9 那一格在色帶那一列是空的，第一件補上去
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        let home = ev("h", "早上到家", date(2026, 12, 9, 9))
+        let cancel = ev("c", "取消chatgpt訂閱", date(2026, 12, 9, 10))
+        let buy = ev("b", "重新購買 claude", date(2026, 12, 9, 10, 30))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [buy, trip, cancel, home])[0]
+        let fills = week.flexLaneFills
+        XCTAssertEqual(fills.keys.sorted(), [0])
+        XCTAssertEqual(fills[0]?.mapValues(\.id), [3: "h"])
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: fills).map(\.id), ["c", "b"])
+        // 色帶佔到的日子不補
+        XCTAssertNil(fills[0]?[1])
+    }
+
+    func testLaneFillSkipsLongNameAndKeepsOrder() {
+        // 第一件名字一行放不下：不補，後面那件也不跳過它補上去
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        let buy = ev("b", "重新購買 claude", date(2026, 12, 10, 9))
+        let lunch = ev("l", "吃飯", date(2026, 12, 10, 12))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [trip, buy, lunch])[0]
+        let fills = week.flexLaneFills
+        XCTAssertNil(fills[0]?[4])
+        XCTAssertEqual(week.flexRemaining(col: 4, fills: fills).map(\.id), ["b", "l"])
+    }
+
+    func testLaneFillAcrossTwoLanes() {
+        // 第 0 條 12/6–12/8、第 1 條 12/7–12/9。
+        // 12/9：第 0 條空、第 1 條被佔 → 第一件補第 0 條，第二件留在下面
+        // 12/10：兩條都空 → 兩件依序補上去，下面沒剩
+        let a = allDay("a", "去韓國", date(2026, 12, 6), days: 3)
+        let b2 = allDay("b", "展覽", date(2026, 12, 7), days: 3)
+        let e1 = ev("1", "到家", date(2026, 12, 9, 9))
+        let e2 = ev("2", "洗衣", date(2026, 12, 9, 10))
+        let e3 = ev("3", "開會", date(2026, 12, 10, 9))
+        let e4 = ev("4", "寫稿", date(2026, 12, 10, 14))
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [a, b2, e1, e2, e3, e4])[0]
+        let fills = week.flexLaneFills
+        XCTAssertEqual(fills[0]?[3]?.id, "1")
+        XCTAssertNil(fills[1]?[3])
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: fills).map(\.id), ["2"])
+        XCTAssertEqual(fills[0]?[4]?.id, "3")
+        XCTAssertEqual(fills[1]?[4]?.id, "4")
+        XCTAssertTrue(week.flexRemaining(col: 4, fills: fills).isEmpty)
+    }
+
+    func testLaneFillWithoutBandsIsEmpty() {
+        let week = builder(today: date(2026, 12, 9)).weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [ev("1", "到家", date(2026, 12, 9, 9))])[0]
+        XCTAssertTrue(week.flexLaneFills.isEmpty)
+        XCTAssertEqual(week.flexRemaining(col: 3, fills: [:]).map(\.id), ["1"])
+    }
+
+    // MARK: 行程打勾（第 75 片）
+
+    func testDoneMarksOnlyThatOccurrence() {
+        // 重複行程每一次的識別碼不同，只勾 12/9 那一次
+        let mon = CalEvent(id: "gym|1", seriesID: "gym", title: "健身", start: date(2026, 12, 9, 7), end: date(2026, 12, 9, 8), calendarID: "M", isRecurring: true)
+        let tue = CalEvent(id: "gym|2", seriesID: "gym", title: "健身", start: date(2026, 12, 10, 7), end: date(2026, 12, 10, 8), calendarID: "M", isRecurring: true)
+        settings.doneEvents = ["gym|1"]
+        let b = builder(today: date(2026, 12, 9))
+        let week = b.weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [mon, tue])[0]
+        XCTAssertEqual(week.days[3].events.map(\.isDone), [true])
+        XCTAssertEqual(week.days[4].events.map(\.isDone), [false])
+        XCTAssertEqual(b.detailRows(for: week.days[3]).map(\.isDone), [true])
+        XCTAssertEqual(b.detailRows(for: week.days[4]).map(\.isDone), [false])
+    }
+
+    func testDoneBandCoversEveryDay() {
+        let trip = allDay("t", "去韓國", date(2026, 12, 6), days: 3)
+        settings.doneEvents = ["t"]
+        let b = builder(today: date(2026, 12, 9))
+        let week = b.weeks(from: date(2026, 12, 6), to: date(2026, 12, 6), events: [trip])[0]
+        XCTAssertTrue(week.segments[0].band.isDone)
+        XCTAssertEqual(b.detailRows(for: week.days[2]).first?.isDone, true)
+    }
+
+    func testOldSettingsWithoutDoneEventsStillLoad() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"pinned":["a"]}"#.utf8))
+        XCTAssertTrue(old.doneEvents.isEmpty)
+        XCTAssertEqual(old.pinned, ["a"])
+        var s = AppSettings()
+        s.doneEvents = ["x|1"]
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back.doneEvents, ["x|1"])
     }
 
     func testHeadModeWritesOnlyFirstBand() {
@@ -268,8 +376,6 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(day.headChip?.id, "a")
         XCTAssertTrue(day.headPips.isEmpty)
     }
-
-    // MARK: 週條與清單
 
     func testStripItems() {
         let trip = allDay("t", "去旅行", date(2026, 11, 20), days: 2)
@@ -727,6 +833,54 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(EventRepeat.monthly.summary(from: date(2026, 11, 17), calendar: cal), "每月 17 日")
     }
 
+    func testNewEventDayCaption() {
+        let now = date(2026, 12, 9, 15, 30)
+        XCTAssertEqual(EventText.dayCaption(date(2026, 12, 9), today: now, calendar: cal), "今天")
+        XCTAssertEqual(EventText.dayCaption(date(2026, 12, 10, 23, 59), today: now, calendar: cal), "明天")
+        // 今年的其他日子沒有小字，昨天也一樣
+        XCTAssertNil(EventText.dayCaption(date(2026, 12, 11), today: now, calendar: cal))
+        XCTAssertNil(EventText.dayCaption(date(2026, 12, 8), today: now, calendar: cal))
+        XCTAssertNil(EventText.dayCaption(date(2026, 1, 1), today: now, calendar: cal))
+        // 不是今年才寫年份
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 5), today: now, calendar: cal), "2027年")
+        XCTAssertEqual(EventText.dayCaption(date(2025, 12, 31), today: now, calendar: cal), "2025年")
+        // 跨年的明天寫「明天」，後天才寫年份
+        let newYearsEve = date(2026, 12, 31, 22)
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 1), today: newYearsEve, calendar: cal), "明天")
+        XCTAssertEqual(EventText.dayCaption(date(2027, 1, 2), today: newYearsEve, calendar: cal), "2027年")
+    }
+
+    func testDaysAwayText() {
+        // 月曆那列、倒數日清單、接下來、小工具都用這一句（2026-12-09 使用者定「N 天後／明天／今天」）
+        XCTAssertEqual(EventText.daysAway(0), "今天")
+        XCTAssertEqual(EventText.daysAway(1), "明天")
+        XCTAssertEqual(EventText.daysAway(2), "2 天後")
+        XCTAssertEqual(EventText.daysAway(10), "10 天後")
+        // 已經開始的跨日行程
+        XCTAssertEqual(EventText.daysAway(-3), "進行中")
+    }
+
+    func testNewEventTotalLength() {
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 60)), "共 1 小時")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 90)), "共 1 小時 30 分")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 45)), "共 45 分鐘")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 0)), "共 0 分鐘")
+        // 23:00 把結束調到 1:00：當成隔天，共 2 小時
+        let lateNight = NewEventRules.settingEnd(60, in: draft(date(2026, 12, 9), start: 23 * 60))
+        XCTAssertEqual(EventText.totalLength(lateNight), "共 2 小時")
+        XCTAssertEqual(EventText.totalLength(draft(date(2026, 12, 9), duration: 26 * 60)), "共 26 小時")
+        // 起訖顛倒、全天、多天都不顯示
+        XCTAssertNil(EventText.totalLength(draft(date(2026, 12, 9), duration: -30)))
+        var wholeDay = draft(date(2026, 12, 9))
+        wholeDay.kind = .allDay
+        XCTAssertNil(EventText.totalLength(wholeDay))
+        var trip = draft(date(2026, 12, 9))
+        trip.kind = .multiDay
+        trip.rangeStart = date(2026, 12, 9)
+        trip.rangeEnd = date(2026, 12, 12)
+        XCTAssertNil(EventText.totalLength(trip))
+    }
+
     func testShareText() {
         var d = draft(date(2026, 11, 16))
         d.title = "  跟廠商開會 "
@@ -737,7 +891,7 @@ final class CalendarCoreTests: XCTestCase {
         trip.kind = .multiDay
         trip.rangeStart = date(2026, 12, 5)
         trip.rangeEnd = date(2026, 12, 9)
-        XCTAssertEqual(EventText.shareText(trip, calendar: cal), "沖繩旅遊\n12月5日 週六 到 12月9日 週三（整日）")
+        XCTAssertEqual(EventText.shareText(trip, calendar: cal), "沖繩旅遊\n12月5日 週六 到 12月9日 週三（全天）")
     }
 
     func testGoogleLinkForTimedEvent() throws {
@@ -955,7 +1109,7 @@ final class CalendarCoreTests: XCTestCase {
         d = NewEventRules.settingAllDay(true, in: d, calendar: cal)
         XCTAssertEqual(d.kind, .allDay)
         XCTAssertTrue(NewEventRules.isAllDay(d))
-        // 有時間的提醒在整日用不了
+        // 有時間的提醒在全天用不了
         XCTAssertNil(d.reminder)
         XCTAssertEqual(NewEventRules.resolve(d, calendar: cal),
                        ResolvedEventTime(start: date(2026, 11, 17), end: date(2026, 11, 17), isAllDay: true))
@@ -977,7 +1131,7 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(d.kind, .allDay)
         XCTAssertNil(d.rangeStart)
 
-        // 關掉整日：鐘點用回原本的下午 5:00 到 6:00
+        // 關掉全天：鐘點用回原本的下午 5:00 到 6:00
         d = NewEventRules.settingAllDay(false, in: d, calendar: cal)
         XCTAssertEqual(d.kind, .timed)
         XCTAssertEqual(d.day, date(2026, 11, 24))
@@ -985,7 +1139,7 @@ final class CalendarCoreTests: XCTestCase {
         XCTAssertEqual(NewEventRules.endDay(d, calendar: cal), date(2026, 11, 24))
         XCTAssertEqual(NewEventRules.endClock(d, calendar: cal), 18 * 60)
 
-        // 跨日的有時間行程開整日：起訖兩天都留著
+        // 跨日的有時間行程開全天：起訖兩天都留著
         let long = NewEventRules.settingEndDay(date(2026, 11, 26), in: d, calendar: cal)
         let whole = NewEventRules.settingAllDay(true, in: long, calendar: cal)
         XCTAssertEqual(whole.kind, .multiDay)
@@ -1404,6 +1558,69 @@ final class CalendarCoreTests: XCTestCase {
             XCTAssertLessThan(moved, SwipeRules.resistLimit)
             last = moved
         }
+    }
+
+    // MARK: 標題月份與「今天」鈕（第 81、82 片）
+
+    func month(_ d: Date) -> Int { cal.component(.month, from: d) }
+
+    func testTitleIsTodaysMonthWhileTodaysWeekShown() {
+        // 11/28 是週六，在第一列（11/22–11/28）。畫面到 12/26：12 月天數多，但今天那週在畫面上，寫 11 月
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 11, 22),
+                                            lastShown: date(2026, 12, 26), calendar: cal)
+        XCTAssertEqual(month(title), 11)
+    }
+
+    func testTitleIsMajorityMonthWhenTodayScrolledAway() {
+        // 捲到 12/27–1/30：12 月 5 天、1 月 30 天
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 12, 27),
+                                            lastShown: date(2027, 1, 30), calendar: cal)
+        XCTAssertEqual(month(title), 1)
+        XCTAssertEqual(cal.component(.year, from: title), 2027)
+        XCTAssertEqual(title, date(2027, 1, 1))
+    }
+
+    func testTitleTieTakesEarlierMonth() {
+        // 1/25–2/7：1 月、2 月各 7 天，取較早的 1 月
+        let title = TodayOnScreen.titleDate(today: date(2026, 11, 28), firstShown: date(2026, 1, 25),
+                                            lastShown: date(2026, 2, 7), calendar: cal)
+        XCTAssertEqual(month(title), 1)
+        XCTAssertEqual(title, date(2026, 1, 25))
+    }
+
+    func testTodaysWeekPeekingAtBottomStillCounts() {
+        // 今天 12/1，那週（11/29–12/5）只在最下面露一點點，也算在畫面上：11 月天數最多，標題照樣寫 12 月
+        let today = date(2026, 12, 1)
+        let first = date(2026, 10, 25), last = date(2026, 12, 5)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: first, lastShown: last, calendar: cal), .shown)
+        XCTAssertEqual(month(TodayOnScreen.titleDate(today: today, firstShown: first, lastShown: last, calendar: cal)), 12)
+        // 最上面露一點點也一樣
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 29),
+                                           lastShown: date(2027, 1, 2), calendar: cal), .shown)
+    }
+
+    func testTodayPlaceBeforeAndAfter() {
+        let today = date(2026, 11, 28, 15)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 29),
+                                           lastShown: date(2026, 12, 26), calendar: cal), .earlier)
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 10, 25),
+                                           lastShown: date(2026, 11, 27), calendar: cal), .later)
+        // 最後一天當天也算在畫面上（時間不影響）
+        XCTAssertEqual(TodayOnScreen.place(today: today, firstShown: date(2026, 11, 22),
+                                           lastShown: date(2026, 11, 28), calendar: cal), .shown)
+    }
+
+    func testTodayButtonTitles() {
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.earlier, axis: .vertical), "今天 ↑")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.later, axis: .vertical), "今天 ↓")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.earlier, axis: .horizontal), "← 今天")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.later, axis: .horizontal), "今天 →")
+        XCTAssertEqual(TodayOnScreen.buttonTitle(.shown, axis: .vertical), "今天")
+        // 時間表判斷不了今天在哪，一直寫「今天」
+        XCTAssertEqual(TodayOnScreen.buttonTitle(nil, axis: .vertical), "今天")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(.earlier, axis: .vertical), "回到今天，今天在上面")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(.later, axis: .horizontal), "回到今天，今天在後面")
+        XCTAssertEqual(TodayOnScreen.accessibilityLabel(nil, axis: .horizontal), "回到今天")
     }
 
     // MARK: 第 66 片起的六種小工具

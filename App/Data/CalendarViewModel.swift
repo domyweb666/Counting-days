@@ -11,11 +11,7 @@ struct CountdownItem: Identifiable, Hashable {
     let days: Int
     let categoryID: String
 
-    var text: String {
-        if days == 0 { return "今天" }
-        if days == 1 { return "明天" }
-        return "還有 \(days) 天"
-    }
+    var text: String { EventText.daysAway(days) }
 }
 
 struct Subline: Hashable {
@@ -31,6 +27,7 @@ final class AppModel {
     let vm: CalendarViewModel
     let purchase: PurchaseStore
     let weather: WeatherStore
+    let achievements: AchievementStore
     @ObservationIgnored private var controlObserver: NSObjectProtocol?
 
     init() {
@@ -41,6 +38,7 @@ final class AppModel {
         self.purchase = PurchaseStore(onChange: { settings.setUnlocked($0) })
         self.vm = CalendarViewModel(store: store, settings: settings)
         self.weather = WeatherStore()
+        self.achievements = AchievementStore()
         // 評分時機要知道裝了幾天。舊版升上來的沒有這筆，從打開新版這天開始算
         if settings.value.firstOpenedAt == nil {
             settings.update { $0.firstOpenedAt = Date() }
@@ -55,6 +53,14 @@ final class AppModel {
         ) { [weak self] _ in
             Task { @MainActor in self?.vm.openNewEventFromControl() }
         }
+    }
+
+    /// 打開蒜日子（冷開機、回到前景）時呼叫：今天第一次打開就累積一天，再對一次成就
+    func noteOpened() {
+        settings.update { s in
+            OpenedDays.record(&s, now: Date(), calendar: s.displayCalendar(device: .current))
+        }
+        achievements.sync(settings.value)
     }
 
     /// 那一天要顯示的天氣。沒開天氣、沒選縣市、那天沒有預報（過去的日子、十天以後）都是 nil，畫面上就不顯示。
@@ -90,6 +96,11 @@ final class CalendarViewModel {
     var selected: Date?
     /// 捲動位置：畫面最上面那一週
     var topWeekID: Date?
+    /// 捲動位置：畫面最下面看得到的那一週（露一點點也算）。從月曆每一週回報的「看不看得到」算出來，
+    /// 標題月份與「今天」鈕要知道畫面看到哪裡為止（第 81、82 片）。
+    private(set) var bottomWeekID: Date?
+    /// 月曆上現在看得到的週。只用來算 `bottomWeekID`，畫面不直接看，所以不觸發重畫。
+    @ObservationIgnored private var shownWeekIDs: Set<Date> = []
     /// 清單方式的小月曆顯示哪個月
     private(set) var listMonth: Date
     /// 小月曆上一次換月是往後（true）還是往前，換月時從哪一邊滑進來看這個
@@ -191,9 +202,49 @@ final class CalendarViewModel {
             return days.isEmpty ? today : days[days.count / 2]
         case .month:
             if settings.effectiveMode == .list { return listMonth }
-            let top = topWeekID ?? builder.startOfWeek(today)
-            return builder.addDays(top, 10)
+            let shown = monthShownDays
+            return TodayOnScreen.titleDate(today: today, firstShown: shown.first, lastShown: shown.last, calendar: calendar)
         }
+    }
+
+    /// 月曆畫面上看得到的第一天與最後一天：最上面那週的開頭到最下面那週的結尾。
+    /// 剛進月曆、還沒有週回報（或回報的還是跳過來之前的週）時，只算最上面那一週。
+    private var monthShownDays: (first: Date, last: Date) {
+        let top = topWeekID ?? builder.startOfWeek(today)
+        let bottom = bottomWeekID.flatMap { $0 >= top ? $0 : nil } ?? top
+        return (top, builder.addDays(bottom, 6))
+    }
+
+    /// 今天在畫面上的哪裡，「今天」鈕看這個決定出不出現、箭頭朝哪（第 82 片）。
+    /// 時間表沒有記捲動位置，判斷不了，是 nil，鈕一直寫「今天」。
+    var todayPlace: TodayOnScreen.Place? {
+        switch viewKind {
+        case .agenda:
+            return nil
+        case .week, .threeDay, .day:
+            let days = timelineDays
+            guard let first = days.first, let last = days.last else { return nil }
+            return TodayOnScreen.place(today: today, firstShown: first, lastShown: last, calendar: calendar)
+        case .month:
+            if settings.effectiveMode == .list {
+                // 小月曆上前後月份淡掉的那幾天不算：今天落在那裡時，鈕照樣出現帶回今天的月份
+                let monthEnd = builder.addDays(Self.shift(listMonth, months: 1, calendar), -1)
+                return TodayOnScreen.place(today: today, firstShown: listMonth, lastShown: monthEnd, calendar: calendar)
+            }
+            let shown = monthShownDays
+            return TodayOnScreen.place(today: today, firstShown: shown.first, lastShown: shown.last, calendar: calendar)
+        }
+    }
+
+    /// 月曆的一週捲進或捲出畫面。最下面那週有變才更新，標題不用每捲一點就重算。
+    func weekVisibilityChanged(_ week: Date, isShown: Bool) {
+        if isShown {
+            shownWeekIDs.insert(week)
+        } else {
+            shownWeekIDs.remove(week)
+        }
+        let bottom = shownWeekIDs.max()
+        if bottom != bottomWeekID { bottomWeekID = bottom }
     }
 
     var viewKind: ViewKind { settings.value.view }
@@ -218,11 +269,6 @@ final class CalendarViewModel {
 
     var titleMonthText: String { "\(calendar.component(.month, from: titleDate))月" }
     var titleYearText: String { String(calendar.component(.year, from: titleDate)) }
-
-    /// 標題寫的那個月是不是今天所在的月。不是的話，標題旁邊多一顆回到今天的鈕。
-    var isShowingThisMonth: Bool {
-        Self.monthStart(titleDate, calendar) == Self.monthStart(today, calendar)
-    }
 
     // MARK: 重新查詢
 
@@ -298,10 +344,22 @@ final class CalendarViewModel {
         return previewBuilder.weeks(from: today, to: lastDay, events: events).first
     }
 
-    /// 月曆樣式頁「清單」預覽下面那幾張「接下來」的卡，從預覽那一週算
-    func themePreviewUpcoming(in week: WeekModel, count: Int = 3) -> [UpcomingCard] {
+    /// 月曆樣式頁的預覽：今天這週起五週、套上範例行程，看得出一整個月排起來的樣子。
+    /// 跟月曆一樣照使用者的一週第一天排，不像主題頁把今天放最左邊。只算出一份拿去畫，外面的月曆不受影響。
+    func modePreviewMonth() -> [WeekModel] {
         let previewBuilder = LayoutBuilder(calendar: calendar, today: today, settings: previewSettings)
-        return Array(previewBuilder.upcoming(in: [week], limit: count).prefix(count))
+        let first = previewBuilder.startOfWeek(today)
+        let last = previewBuilder.addDays(first, Self.modePreviewWeekCount * 7 - 1)
+        return previewBuilder.weeks(from: first, to: last, events: SampleEvents.events(today: today, calendar: calendar))
+    }
+
+    /// 樣式預覽排幾週：五週才蓋得住一整個月
+    static let modePreviewWeekCount = 5
+
+    /// 月曆樣式頁「清單」預覽下面那幾張「接下來」的卡，從預覽那幾週算
+    func themePreviewUpcoming(in weeks: [WeekModel], count: Int = 3) -> [UpcomingCard] {
+        let previewBuilder = LayoutBuilder(calendar: calendar, today: today, settings: previewSettings)
+        return Array(previewBuilder.upcoming(in: weeks, limit: count).prefix(count))
     }
 
     /// 月曆載入範圍內的行程。查詢條件跟上一次一樣就沿用，不再問系統行事曆。
